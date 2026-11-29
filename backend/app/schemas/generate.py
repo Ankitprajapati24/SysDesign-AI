@@ -1,5 +1,7 @@
 # Request/Response models
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from backend.app.core.config import settings
+
 
 class ProjectInput(BaseModel):
-    description: str
+    description: str = Field(min_length=3, max_length=settings.MAX_DESCRIPTION_CHARS)

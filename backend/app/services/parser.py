@@ -89,38 +89,51 @@ def _quote_node_labels(line: str) -> str:
     # but skip lines that are only edges (e.g.  A --> B)
     # and skip already-quoted labels like ID["label"]
 
-    # Bracket types and their openers/closers
-    bracket_pairs = [
-        (r'\[', r'\]', '[', ']'),        # [label]
-        (r'\(\[', r'\]\)', '([', '])'),   # ([stadium label])
-        (r'\(\(', r'\)\)', '((', '))'),   # ((circle label))
-        (r'\(', r'\)', '(', ')'),         # (round label)
-        (r'\{', r'\}', '{', '}'),         # {diamond label}
+    # Multi-character shapes must be listed before single-character ones,
+    # otherwise "((" is mistaken for "(" and valid shapes like User((User))
+    # or End([End]) get corrupted into User("(User")).
+    shapes = [
+        ("([", "])"),   # stadium
+        ("((", "))"),   # circle
+        ("[(", ")]"),   # cylinder / database
+        ("[[", "]]"),   # subroutine
+        ("{{", "}}"),   # hexagon
+        ("[", "]"),     # rectangle
+        ("(", ")"),     # rounded
+        ("{", "}"),     # diamond
     ]
+    node_start = re.compile(r'\b\w+(?=[\[\(\{])')
 
-    for open_re, close_re, open_ch, close_ch in bracket_pairs:
-        # Pattern: word_chars + open_bracket + unquoted_content + close_bracket
-        pattern = (
-            r'(\b\w+)'           # node ID
-            + open_re             # opening bracket
-            + r'([^"\']*?)'       # label content (not already quoted)
-            + close_re            # closing bracket
-        )
+    out = []
+    pos = 0
+    while True:
+        m = node_start.search(line, pos)
+        if not m:
+            out.append(line[pos:])
+            break
+        open_at = m.end()
+        opener = closer = None
+        for o, c in shapes:
+            if line.startswith(o, open_at):
+                opener, closer = o, c
+                break
+        label_start = open_at + len(opener)
+        close_at = line.find(closer, label_start)
+        if close_at == -1:
+            out.append(line[pos:label_start])
+            pos = label_start
+            continue
+        label = line[label_start:close_at]
+        out.append(line[pos:label_start])
+        needs_quoting = any(ch in label for ch in '(){}[]<>&|#;')
+        if needs_quoting and not label.lstrip().startswith('"'):
+            out.append('"' + label.replace('"', "'") + '"')
+        else:
+            out.append(label)
+        out.append(closer)
+        pos = close_at + len(closer)
 
-        def _replacer(m):
-            node_id = m.group(1)
-            label = m.group(2)
-            # Only quote if label has problematic chars
-            needs_quoting = any(c in label for c in '(){}[]<>&|#;')
-            if needs_quoting and not label.startswith('"'):
-                # Escape any existing double quotes in the label
-                safe_label = label.replace('"', "'")
-                return f'{node_id}{open_ch}"{safe_label}"{close_ch}'
-            return m.group(0)
-
-        line = re.sub(pattern, _replacer, line)
-
-    return line
+    return "".join(out)
 
 
 def _sanitize_class_diagram(code: str) -> str:
@@ -140,6 +153,10 @@ def _sanitize_class_diagram(code: str) -> str:
 
         # Fix Java/C# generics: List<Task> → List~Task~
         line = re.sub(r'(\w+)<(\w+(?:,\s*\w+)*)>', r'\1~\2~', line)
+
+        # Relation with two multiplicities on one side:
+        #   A "1" "*" -- "1" B  →  A "*" -- "1" B
+        line = re.sub(r'"[^"]*"\s+("[^"]*"\s*(?:<\|--|\*--|o--|-->|--|\.\.>|\.\.\|>|\.\.))', r'\1', line)
 
         # Remove `abstract` keyword before class (not supported in Mermaid)
         line = re.sub(r'\babstract\s+class\b', 'class', line)

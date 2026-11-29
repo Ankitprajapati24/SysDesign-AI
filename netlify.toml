@@ -20,3 +20,14 @@
   from = "/*"
   to = "/index.html"
   status = 200
+
+# Security headers. Mermaid and the app use inline styles, so style-src needs
+# 'unsafe-inline'; scripts are restricted to our own bundle.
+# If the API moves off Render, update connect-src.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://arcflow-44rc.onrender.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"

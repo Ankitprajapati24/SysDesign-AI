@@ -4,7 +4,7 @@ import mermaid from "mermaid";
 mermaid.initialize({
   startOnLoad: false,
   theme: "neutral",
-  securityLevel: "loose",
+  securityLevel: "strict",
   parseError: (err, hash) => {
     // Custom error handler to prevent Mermaid from appending the default error elements to document.body
   }

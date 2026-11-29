@@ -1130,6 +1130,7 @@ function App() {
                     value={convertPassword}
                     onChange={(e) => setConvertPassword(e.target.value)}
                     disabled={convertLoading}
+                    minLength={8}
                     style={{ background: 'var(--bg-sec)', border: '1px solid var(--border)', borderRadius: '6px', padding: '8px 12px', color: 'var(--text-main)' }}
                     required
                   />
