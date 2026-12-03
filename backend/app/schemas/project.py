@@ -9,7 +9,7 @@ class GeneratedArtifactBase(BaseModel):
 ALLOWED_ARTIFACT_TYPES = {
     "srs", "erd_mermaid", "class_diagram_mermaid", "sequence_diagram_mermaid",
     "flowchart_mermaid", "use_case_diagram_mermaid", "activity_diagram_mermaid",
-    "dfd_mermaid", "sql_schema",
+    "dfd_mermaid", "sql_schema", "design_model",
 }
 
 

@@ -5,3 +5,7 @@ from backend.app.core.config import settings
 
 class ProjectInput(BaseModel):
     description: str = Field(min_length=3, max_length=settings.MAX_DESCRIPTION_CHARS)
+
+
+class EditInput(BaseModel):
+    instruction: str = Field(min_length=2, max_length=2000)

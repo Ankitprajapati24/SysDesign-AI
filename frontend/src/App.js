@@ -450,10 +450,83 @@ function App() {
     handleRenameProject(currentProjectId, projectTitle.trim());
   };
 
+  // A message on an open project edits its design model instead of
+  // starting a new project. Every artifact is re-rendered from the model.
+  const triggerEdit = async (instruction) => {
+    if (!isSaved && !window.confirm(
+      "You have unsaved manual edits. Applying an AI change will replace them. Continue?"
+    )) {
+      setInputText(instruction);
+      return;
+    }
+    setMessages(prev => [...prev, { id: Date.now() + "-user", role: "user", text: instruction }]);
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/projects/${currentProjectId}/edit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ instruction })
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success) {
+        throw new Error(result.detail || "Update failed");
+      }
+      setCurrentArtifacts(result.data);
+      setIsSaved(true);
+
+      const lines = [];
+      if (result.summary?.length) lines.push(...result.summary);
+      if (result.changes?.length) {
+        lines.push("", "Changes:", ...result.changes.map(c => `• ${c}`));
+      }
+      setMessages(prev => [
+        ...prev,
+        {
+          id: Date.now() + "-assistant",
+          role: "assistant",
+          text: lines.length ? lines.join("\n") : "Done. No structural changes were needed.",
+          withChips: true,
+          undoToVersion: result.version > 1 ? result.version - 1 : null
+        }
+      ]);
+      loadProjects();
+    } catch (err) {
+      setMessages(prev => [
+        ...prev,
+        { id: Date.now() + "-err", role: "assistant", text: `Sorry, I couldn't apply that change: ${err.message}` }
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUndo = async (version) => {
+    try {
+      const res = await fetch(`${API_BASE}/api/projects/${currentProjectId}/versions/${version}/restore`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success) throw new Error(result.detail || "Undo failed");
+      setCurrentArtifacts(result.data);
+      setIsSaved(true);
+      setMessages(prev => [
+        ...prev.map(m => (m.undoToVersion === version ? { ...m, undoToVersion: null } : m)),
+        { id: Date.now() + "-undo", role: "assistant", text: `Restored version ${version}.`, withChips: true }
+      ]);
+    } catch (e) {
+      showToast(e.message, "err");
+    }
+  };
+
   const triggerGenerate = async () => {
     if (!inputText.trim()) return;
     const promptText = inputText.trim();
     setInputText("");
+
+    if (currentProjectId && currentArtifacts) {
+      return triggerEdit(promptText);
+    }
 
     setMessages(prev => [...prev, { id: Date.now() + "-user", role: "user", text: promptText }]);
     setLoading(true);
@@ -911,6 +984,11 @@ function App() {
                       <div className="artifact-chip" onClick={() => { setActiveTab("sql"); setMobileActiveView("artifacts"); }}>
                         <span className="artifact-chip-dot"></span>🗄️ SQL Schema
                       </div>
+                      {m.undoToVersion && (
+                        <div className="artifact-chip" onClick={() => handleUndo(m.undoToVersion)} title={`Restore version ${m.undoToVersion}`}>
+                          ↶ Undo this change
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

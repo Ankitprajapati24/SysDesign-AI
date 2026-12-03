@@ -111,9 +111,10 @@ function sanitizeMermaid(code) {
       line = line.replace(/\bNOT\s+NULL\b/gi, "");
       line = line.replace(/\bAUTO_INCREMENT\b/gi, "");
       line = line.replace(/\bDEFAULT\s+\S+/gi, "");
-      // Remove commas in attribute lines (but not in relationship lines)
+      // Remove commas in attribute lines (but not in relationship lines),
+      // keeping the valid separator in key lists like "PK, FK".
       if (!stripped.includes("||") && !stripped.includes("--") && !stripped.includes("}")) {
-        line = line.replace(/,/g, "");
+        line = line.replace(/,(?!\s*(PK|FK|UK)\b)/g, "");
       }
     }
 
