@@ -6,11 +6,11 @@ import os, sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
 from backend.app.core.config import settings
-from backend.app.core.database import Base
-from backend.app.db_models import User, RefreshToken, Project, GeneratedArtifact
+from backend.app.core.database import Base, DATABASE_URL
+from backend.app.db_models import User, RefreshToken, Project, GeneratedArtifact, ProjectVersion
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

@@ -1,13 +1,27 @@
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from typing import List, Optional
 
 class GeneratedArtifactBase(BaseModel):
     artifact_type: str
     content: str
 
+ALLOWED_ARTIFACT_TYPES = {
+    "srs", "erd_mermaid", "class_diagram_mermaid", "sequence_diagram_mermaid",
+    "flowchart_mermaid", "use_case_diagram_mermaid", "activity_diagram_mermaid",
+    "dfd_mermaid", "sql_schema", "design_model",
+}
+
+
 class GeneratedArtifactCreate(GeneratedArtifactBase):
-    pass
+    content: str = Field(max_length=200_000)
+
+    @field_validator("artifact_type")
+    @classmethod
+    def known_type(cls, v: str) -> str:
+        if v not in ALLOWED_ARTIFACT_TYPES:
+            raise ValueError(f"unknown artifact type '{v}'")
+        return v
 
 class GeneratedArtifactOut(GeneratedArtifactBase):
     model_config = ConfigDict(from_attributes=True)
@@ -21,7 +35,9 @@ class ProjectBase(BaseModel):
     description: Optional[str] = None
 
 class ProjectCreate(ProjectBase):
-    artifacts: List[GeneratedArtifactCreate] = []
+    title: str = Field(min_length=1, max_length=200)
+    description: Optional[str] = Field(default=None, max_length=20_000)
+    artifacts: List[GeneratedArtifactCreate] = Field(default=[], max_length=20)
 
 class ProjectOut(ProjectBase):
     model_config = ConfigDict(from_attributes=True)

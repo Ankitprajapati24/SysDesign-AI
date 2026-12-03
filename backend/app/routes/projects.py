@@ -83,11 +83,11 @@ def delete_project_by_id(
             detail="Database error occurred while deleting the project"
         )
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 class ProjectUpdate(BaseModel):
-    title: Optional[str] = None
-    artifacts: Optional[List[GeneratedArtifactCreate]] = None
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    artifacts: Optional[List[GeneratedArtifactCreate]] = Field(default=None, max_length=20)
 
 @router.put("/{project_id}", response_model=ProjectOut)
 def update_project_by_id(

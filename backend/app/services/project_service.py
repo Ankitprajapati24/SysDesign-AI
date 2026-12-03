@@ -1,6 +1,8 @@
 from sqlalchemy.orm import Session, joinedload
 from typing import List, Optional
-from backend.app.db_models.project import Project, GeneratedArtifact
+import json
+from sqlalchemy import func
+from backend.app.db_models.project import Project, GeneratedArtifact, ProjectVersion
 from backend.app.schemas.project import ProjectCreate, GeneratedArtifactCreate
 
 def create_project(db: Session, project_in: ProjectCreate, user_id: int) -> Project:
@@ -58,6 +60,15 @@ def update_project(
                     content=art.content
                 )
                 db.add(db_artifact)
+            # Manual edits are versioned too, so they can be undone.
+            latest = db.query(func.max(ProjectVersion.version)).filter(
+                ProjectVersion.project_id == project_id).scalar() or 0
+            db.add(ProjectVersion(
+                project_id=project_id,
+                version=latest + 1,
+                artifacts_json=json.dumps({a.artifact_type: a.content for a in artifacts}),
+                summary="Manual edit",
+            ))
         db.commit()
         db.refresh(db_project)
         return db_project

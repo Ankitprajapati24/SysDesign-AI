@@ -4,6 +4,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.app.core.database import get_db
 from backend.app.core.dependencies import get_current_user
 from backend.app.core.config import settings
+from backend.app.core import rate_limit
 from backend.app.schemas.auth import UserCreate, UserLogin, UserOut, Token, TokenRefreshRequest
 from backend.app.services.auth_service import register_user, authenticate_user, create_user_tokens, refresh_user_token, revoke_refresh_token, create_guest_user
 from backend.app.db_models.user import User
@@ -52,7 +53,12 @@ def delete_auth_cookies(response: Response, request: Request):
     )
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-def register(user_in: UserCreate, db: Session = Depends(get_db)):
+def register(request: Request, user_in: UserCreate, db: Session = Depends(get_db)):
+    rate_limit.enforce(
+        f"register:{rate_limit.client_ip(request)}",
+        settings.GUEST_SIGNUP_LIMIT_PER_HOUR * 2, 3600,
+        "Too many sign-ups from your network. Please try again later.",
+    )
     try:
         return register_user(db, user_in)
     except HTTPException:
@@ -66,6 +72,11 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=Token)
 def login(request: Request, response: Response, user_in: UserLogin, db: Session = Depends(get_db)):
+    rate_limit.enforce(
+        f"login:{rate_limit.client_ip(request)}:{user_in.email.lower()}",
+        settings.LOGIN_ATTEMPTS_PER_15_MIN, 900,
+        "Too many login attempts. Please wait a few minutes and try again.",
+    )
     try:
         user = authenticate_user(db, user_in)
         tokens = create_user_tokens(db, user.id)
@@ -146,8 +157,13 @@ def login_as_guest(
     name: str = Query("Guest"),
     db: Session = Depends(get_db)
 ):
+    rate_limit.enforce(
+        f"guest:{rate_limit.client_ip(request)}",
+        settings.GUEST_SIGNUP_LIMIT_PER_HOUR, 3600,
+        "Too many guest sessions from your network. Please sign up or try again later.",
+    )
     try:
-        user = create_guest_user(db, name)
+        user = create_guest_user(db, name[:40])
         tokens = create_user_tokens(db, user.id)
         set_auth_cookies(response, request, tokens)
         return tokens

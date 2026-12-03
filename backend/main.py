@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 import google.generativeai as genai
 import uvicorn
@@ -124,9 +125,13 @@ async def admin_validation_exception_handler(request: Request, exc: RequestValid
                 "detail": exc.errors()
             }
         )
+    errors = exc.errors()
+    first = errors[0] if errors else {}
+    field = str(first.get("loc", ["", "input"])[-1])
+    message = f"{field}: {first.get('msg', 'Invalid input')}" if first else "Invalid input"
     return JSONResponse(
         status_code=422,
-        content={"detail": exc.errors()}
+        content={"detail": message, "errors": jsonable_encoder(errors)}
     )
 
 @app.get("/")

@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import relationship
 from backend.app.core.database import Base
 
@@ -17,6 +17,8 @@ class Project(Base):
     owner = relationship("User", back_populates="projects")
     artifacts = relationship("GeneratedArtifact", back_populates="project", cascade="all, delete-orphan")
     shared_link = relationship("SharedLink", back_populates="project", uselist=False, cascade="all, delete-orphan")
+    versions = relationship("ProjectVersion", back_populates="project", cascade="all, delete-orphan",
+                            order_by="ProjectVersion.version")
 
 class GeneratedArtifact(Base):
     __tablename__ = "generated_artifacts"
@@ -29,3 +31,18 @@ class GeneratedArtifact(Base):
 
     # Relationships
     project = relationship("Project", back_populates="artifacts")
+
+
+class ProjectVersion(Base):
+    """Snapshot of a project's design after each generation, edit or restore."""
+    __tablename__ = "project_versions"
+    __table_args__ = (UniqueConstraint("project_id", "version", name="uq_project_version"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    version = Column(Integer, nullable=False)
+    artifacts_json = Column(Text, nullable=False)  # full artifact set, incl. design_model
+    summary = Column(Text, nullable=False, default="")
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    project = relationship("Project", back_populates="versions")

@@ -1,130 +1,187 @@
+import json
 import logging
 import traceback
-from fastapi import APIRouter, Depends, HTTPException
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from backend.app.core import rate_limit
+from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.core.dependencies import get_current_user
+from backend.app.db_models.project import ProjectVersion
 from backend.app.db_models.user import User
-from backend.app.schemas.generate import ProjectInput
-from backend.app.services.prompt_builder import build_main_prompt
-from backend.app.services.gemini import call_gemini
-from backend.app.services.groq import call_groq
-from backend.app.services.parser import parse_response
-from backend.app.services.generation_services import save_generated_project
+from backend.app.schemas.generate import EditInput, ProjectInput
+from backend.app.services import design_pipeline as pipeline
+from backend.app.services.design_model import diff_models
+from backend.app.services.project_service import get_project
+from backend.app.services.prompt_builder import build_edit_prompt, build_main_prompt
 
 logger = logging.getLogger("designdoc")
 router = APIRouter()
 
 
-def validate_artifacts(a):
-    required = [
-        "srs",
-        "erd_mermaid",
-        "class_diagram_mermaid",
-        "sequence_diagram_mermaid",
-        "flowchart_mermaid",
-        "use_case_diagram_mermaid",
-        "activity_diagram_mermaid",
-        "dfd_mermaid",
-        "sql_schema",
-    ]
+def _enforce_generation_limits(request: Request, user: User) -> None:
+    rate_limit.enforce(
+        f"generate:user:{user.id}",
+        settings.GENERATE_LIMIT_PER_HOUR, 3600,
+        "You have reached the hourly generation limit. Please try again later.",
+    )
+    rate_limit.enforce(
+        f"generate:ip:{rate_limit.client_ip(request)}",
+        settings.GENERATE_LIMIT_PER_HOUR * 2, 3600,
+        "Too many generations from your network. Please try again later.",
+    )
 
-    for field in required:
-        if field not in a:
-            raise Exception(f"{field} missing")
 
-    if not a["erd_mermaid"].strip().startswith("erDiagram"):
-        raise Exception("Invalid ERD")
+def _run(build_prompt) -> pipeline.GenerationResult:
+    try:
+        return pipeline.run_llm(build_prompt)
+    except pipeline.GenerationFailed as e:
+        if e.quota:
+            raise HTTPException(
+                status_code=503,
+                detail="Our AI providers are at capacity right now. Please try again in a minute.",
+                headers={"Retry-After": "60"},
+            )
+        raise HTTPException(
+            status_code=502,
+            detail="The AI returned an incomplete design this time. Please try again; rephrasing or adding detail often helps.",
+        )
 
-    if not a["class_diagram_mermaid"].strip().startswith("classDiagram"):
-        raise Exception("Invalid Class Diagram")
 
-    if not a["sequence_diagram_mermaid"].strip().startswith("sequenceDiagram"):
-        raise Exception("Invalid Sequence Diagram")
+def _owned_project(db: Session, project_id: int, user: User):
+    project = get_project(db, project_id, user.id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return project
 
-    if not (a["flowchart_mermaid"].strip().startswith("flowchart") or a["flowchart_mermaid"].strip().startswith("graph")):
-        raise Exception("Invalid Flowchart Diagram")
 
-    if not (a["use_case_diagram_mermaid"].strip().startswith("flowchart") or a["use_case_diagram_mermaid"].strip().startswith("graph")):
-        raise Exception("Invalid Use Case Diagram")
-
-    if not (a["activity_diagram_mermaid"].strip().startswith("flowchart") or a["activity_diagram_mermaid"].strip().startswith("graph")):
-        raise Exception("Invalid Activity Diagram")
-
-    if not (a["dfd_mermaid"].strip().startswith("flowchart") or a["dfd_mermaid"].strip().startswith("graph")):
-        raise Exception("Invalid Data Flow Diagram (DFD)")
-
-    for field in [
-        "erd_mermaid",
-        "class_diagram_mermaid",
-        "sequence_diagram_mermaid",
-        "flowchart_mermaid",
-        "use_case_diagram_mermaid",
-        "activity_diagram_mermaid",
-        "dfd_mermaid",
-    ]:
-        if "```" in a[field]:
-            raise Exception(f"{field} contains markdown fences")
-
+# Plain `def` routes: FastAPI runs them in a worker thread, so slow LLM calls
+# never block other requests.
 
 @router.post("/generate")
-async def generate_artifacts(
+def generate_artifacts(
+    request: Request,
     project: ProjectInput,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
+    _enforce_generation_limits(request, current_user)
+    result = _run(lambda err: build_main_prompt(project.description, err))
     try:
-        # Step 1
-        prompt = build_main_prompt(project.description)
+        saved, version = pipeline.create_project(db, current_user.id, project.description, result)
+    except Exception:
+        db.rollback()
+        logger.error(f"Saving generated project failed: {traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail="Your design was generated but could not be saved. Please try again.")
 
-        # Step 2: Try Gemini, fallback to Groq
-        artifacts = None
-        gemini_error = None
-        try:
-            logger.info("Attempting artifact generation with Gemini API...")
-            raw_response = call_gemini(prompt)
-            artifacts = parse_response(raw_response)
-            validate_artifacts(artifacts)
-            logger.info("Artifact generation successful using Gemini API")
-        except Exception as e:
-            gemini_error = str(e)
-            logger.warning(f"Gemini API generation failed: {gemini_error}. Falling back to Groq API...")
+    return {
+        "success": True,
+        "Project ID": saved.id,
+        "title": saved.title,
+        "version": version.version,
+        "warnings": result.warnings,
+        "data": result.artifacts,
+    }
 
-        if not artifacts:
-            try:
-                logger.info("Attempting artifact generation with Groq API (fallback)...")
-                raw_response = call_groq(prompt)
-                artifacts = parse_response(raw_response)
-                validate_artifacts(artifacts)
-                logger.info("Artifact generation successful using Groq API")
-            except Exception as e:
-                groq_error = str(e)
-                logger.error(f"Groq API generation failed: {groq_error}")
-                raise Exception(
-                    f"Both Gemini and Groq APIs failed. "
-                    f"Gemini Error: {gemini_error} | "
-                    f"Groq Error: {groq_error}"
-                )
 
-        # Step 5
-        saved_project = save_generated_project(
-            db=db,
-            user_id=current_user.id,
-            description=project.description,
-            artifacts=artifacts
+@router.post("/projects/{project_id}/edit")
+def edit_project(
+    project_id: int,
+    request: Request,
+    body: EditInput,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Apply a natural-language change ("add a wallet", "use UUID keys") to
+    the project's design model and re-render every artifact from it."""
+    project = _owned_project(db, project_id, current_user)
+    _enforce_generation_limits(request, current_user)
+
+    current = pipeline.load_artifacts(project)
+    old_model = pipeline.load_model(current)
+
+    if old_model is not None:
+        snapshot = {"model": old_model.model_dump()}
+        snapshot.update({k: current.get(k, "") for k in pipeline.BEHAVIOUR_DIAGRAMS})
+        result = _run(lambda err: build_edit_prompt(snapshot, body.instruction, err))
+        changes = diff_models(old_model, result.model)
+    else:
+        # Project created before the design model existed: rebuild it from
+        # the original description and SRS, with the change applied.
+        srs = json.dumps(current.get("srs", ""))[:8000]
+        description = (
+            f"{project.description or project.title}\n\nExisting requirements (SRS JSON):\n{srs}"
+            f"\n\nAlso apply this change:\n{body.instruction}"
         )
+        result = _run(lambda err: build_main_prompt(description, err))
+        changes = ["Rebuilt this project with the new editable design model"]
 
-        return {
-            "success": True,
-            "Project ID": saved_project.id,
-            "title": saved_project.title,
-            "data": artifacts
-        }
+    summary_lines = result.summary or changes or ["No changes"]
+    try:
+        version = pipeline.save_snapshot(db, project, result.artifacts, "\n".join(
+            [f"Request: {body.instruction[:300]}"] + summary_lines
+        ))
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Another change was saved at the same time. Please try again.")
 
-    except Exception as e:
-        logger.error(f"Generation endpoint failed: {traceback.format_exc()}")
-        raise HTTPException(
-            status_code=500,
-            detail="There is currently a high load on the server. Thank you for your support! Many users are trying to generate diagrams right now. Please try again in a few moments."
-        )
+    return {
+        "success": True,
+        "version": version.version,
+        "changes": changes,
+        "summary": result.summary,
+        "warnings": result.warnings,
+        "data": result.artifacts,
+    }
+
+
+@router.get("/projects/{project_id}/versions")
+def list_versions(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    _owned_project(db, project_id, current_user)
+    versions = (
+        db.query(ProjectVersion)
+        .filter(ProjectVersion.project_id == project_id)
+        .order_by(ProjectVersion.version.desc())
+        .limit(100)
+        .all()
+    )
+    return {
+        "success": True,
+        "data": [
+            {"version": v.version, "summary": v.summary, "created_at": v.created_at}
+            for v in versions
+        ],
+    }
+
+
+@router.post("/projects/{project_id}/versions/{version}/restore")
+def restore_version(
+    project_id: int,
+    version: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Restoring never deletes history: it records a new version that is a
+    copy of the old one, so a restore can itself be undone."""
+    project = _owned_project(db, project_id, current_user)
+    old = (
+        db.query(ProjectVersion)
+        .filter(ProjectVersion.project_id == project_id, ProjectVersion.version == version)
+        .first()
+    )
+    if not old:
+        raise HTTPException(status_code=404, detail="Version not found")
+    artifacts = pipeline.version_artifacts(old)
+    try:
+        new_version = pipeline.save_snapshot(db, project, artifacts, f"Restored version {version}")
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Another change was saved at the same time. Please try again.")
+    return {"success": True, "version": new_version.version, "data": artifacts}

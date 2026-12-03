@@ -22,6 +22,17 @@ def get_current_user(
     # Check cookies if not provided in header
     if not token:
         token = request.cookies.get("access_token")
+        # Cookie auth is sent automatically by browsers, so block cross-site
+        # state-changing requests (CSRF). Header (Bearer) auth is unaffected.
+        if token and request.method not in ("GET", "HEAD", "OPTIONS"):
+            origin = (request.headers.get("origin") or "").rstrip("/")
+            allowed = {
+                settings.FRONTEND_URL.rstrip("/"),
+                "http://localhost:3000", "http://127.0.0.1:3000",
+                "http://localhost:5173", "http://127.0.0.1:5173",
+            }
+            if origin not in allowed:
+                raise HTTPException(status_code=403, detail="Cross-site request blocked")
         if token and token.startswith("Bearer "):
             token = token[7:]
             
