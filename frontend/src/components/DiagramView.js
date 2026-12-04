@@ -185,6 +185,9 @@ function triggerDownload(url, filename) {
   document.body.removeChild(a);
 }
 
+// Unique suffix for mermaid render ids (Date.now() alone can repeat).
+let renderCounter = 0;
+
 /* ────────────────────────────────────────────────
    Main DiagramView component
    ──────────────────────────────────────────────── */
@@ -193,7 +196,9 @@ function DiagramView({ code, title, onUpdateCode }) {
   const wrapRef = useRef(null);
   const svgRef = useRef(null);
 
-  const [editableCode, setEditableCode] = useState(code || "");
+  // Start from the sanitized code, so the very first render never runs on
+  // the raw LLM text (that render could fail and race the sanitized one).
+  const [editableCode, setEditableCode] = useState(() => sanitizeMermaid(code || ""));
   const [showSource, setShowSource] = useState(false);
   const [error, setError] = useState(null);
 
@@ -216,12 +221,17 @@ function DiagramView({ code, title, onUpdateCode }) {
 
   // Render mermaid
   useEffect(() => {
+    // Ignore results from renders that were superseded by a newer one
+    // (an older, slower render must not overwrite or error a newer diagram).
+    let cancelled = false;
     const render = async () => {
       if (!diagramRef.current || !editableCode.trim()) return;
-      const id = "diag-" + Date.now();
+      renderCounter += 1;
+      const id = `diag-${Date.now()}-${renderCounter}`;
       try {
-        setError(null);
         const { svg } = await mermaid.render(id, editableCode);
+        if (cancelled || !diagramRef.current) return;
+        setError(null);
         diagramRef.current.innerHTML = svg;
         // Keep a ref to the inner SVG element for download
         svgRef.current = diagramRef.current.querySelector("svg");
@@ -229,14 +239,20 @@ function DiagramView({ code, title, onUpdateCode }) {
           svgRef.current.style.overflow = "visible";
         }
       } catch (err) {
+        // Mermaid leaves its "Syntax error" bomb element in <body>; remove it.
+        // It wraps the SVG (#id) in a container (#d<id>), so remove both.
+        document.getElementById("d" + id)?.remove();
+        document.getElementById(id)?.remove();
+        if (cancelled) return;
+        if (diagramRef.current) diagramRef.current.innerHTML = "";
+        svgRef.current = null;
         setError("Diagram syntax error. Edit the source below to fix.");
-        const tempDiv = document.getElementById(id) || document.getElementById("d" + id);
-        if (tempDiv) {
-          tempDiv.remove();
-        }
       }
     };
     render();
+    return () => {
+      cancelled = true;
+    };
   }, [editableCode]);
 
   // ── Zoom helpers ──
@@ -361,20 +377,21 @@ function DiagramView({ code, title, onUpdateCode }) {
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
       >
-        {error ? (
-          <div className="dv-error">{error}</div>
-        ) : (
-          <div
-            className="dv-inner"
-            style={{
-              transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-              transformOrigin: "center center",
-              transition: isPanning ? "none" : "transform 0.1s ease",
-            }}
-          >
-            <div ref={diagramRef} />
-          </div>
-        )}
+        {/* The diagram container must stay mounted even while an error is
+            shown; otherwise diagramRef is null and the next (valid) render
+            bails out, leaving the error stuck forever. */}
+        {error && <div className="dv-error">{error}</div>}
+        <div
+          className="dv-inner"
+          style={{
+            display: error ? "none" : undefined,
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+            transformOrigin: "center center",
+            transition: isPanning ? "none" : "transform 0.1s ease",
+          }}
+        >
+          <div ref={diagramRef} />
+        </div>
       </div>
 
       {/* ── Editable source ── */}
