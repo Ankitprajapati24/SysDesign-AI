@@ -38,6 +38,7 @@ from backend.app.routes.auth import router as auth_router
 from backend.app.routes.projects import router as projects_router
 from backend.app.routes.admin import router as admin_router
 from backend.app.routes.sharing import router as sharing_router
+from backend.app.routes.account import router as account_router
 
 load_dotenv()
 genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
@@ -95,6 +96,7 @@ app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
 app.include_router(projects_router, prefix="/api/projects", tags=["Projects"])
 app.include_router(admin_router, prefix="/api/admin", tags=["Admin"])
 app.include_router(sharing_router, prefix="/api", tags=["Sharing"])
+app.include_router(account_router, prefix="/api/account", tags=["Account"])
 
 @app.exception_handler(HTTPException)
 async def admin_http_exception_handler(request: Request, exc: HTTPException):

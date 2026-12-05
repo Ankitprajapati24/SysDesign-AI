@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.core.security import password_version
-from backend.app.db_models.user import User
+from backend.app.db_models.user import User, UserSettings
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
 
@@ -60,6 +60,9 @@ def get_current_user(
     pv = payload.get("pv")
     if pv and pv != password_version(user.hashed_password):
         raise credentials_exception  # password changed since this token was issued
+    prefs = db.get(UserSettings, user.id)
+    if int(payload.get("sv") or 0) != (prefs.session_version if prefs else 0):
+        raise credentials_exception  # "sign out all devices" was used after this token was issued
     if not user.is_active:
         raise HTTPException(status_code=400, detail="Inactive user")
         

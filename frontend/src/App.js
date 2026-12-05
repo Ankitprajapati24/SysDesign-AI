@@ -5,6 +5,7 @@ import { exportSRSAsPDF, exportAllAsPDF } from "./utils/pdfExport";
 import Auth from "./components/Auth";
 import PasswordInput from "./components/PasswordInput";
 import VerifyEmailModal from "./components/VerifyEmailModal";
+import AccountSettings from "./components/AccountSettings";
 import Sidebar from "./components/Sidebar";
 import ShareModal from "./components/ShareModal";
 import { apiFetch, onSessionEvents, renewSession, session } from "./utils/api";
@@ -63,7 +64,17 @@ function App() {
 
   // Color mode (dark/light) and accent color
   const [colorMode, setColorMode] = useState(() => localStorage.getItem("color-mode") || "dark");
-  const [accent, setAccent] = useState(() => localStorage.getItem("accent-color") || "blue");
+  // New key: the old "accent-color" value was never a real choice (all accents were orange).
+  const [accent, setAccent] = useState(() => localStorage.getItem("accent") || "orange");
+  // Layout preferences (synced to the account, cached in this browser).
+  const [chatSide, setChatSide] = useState(() => localStorage.getItem("chat-side") || "left");
+  const [defaultTab, setDefaultTab] = useState(() => localStorage.getItem("default-tab") || "srs");
+  const chatSideRef = useRef(chatSide);
+  const defaultTabRef = useRef(defaultTab);
+  const panelRef = useRef(null);
+  // Becomes true once the account's saved preferences are applied, so the
+  // browser's cached values never overwrite the account's.
+  const prefsLoaded = useRef(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [mobileActiveView, setMobileActiveView] = useState("chat");
@@ -83,7 +94,9 @@ function App() {
     const onMove = (me) => {
       if (!isResizing.current || !containerRef.current) return;
       const rect = containerRef.current.getBoundingClientRect();
-      const newWidth = rect.right - me.clientX;
+      const newWidth = chatSideRef.current === "right" && panelRef.current
+        ? me.clientX - panelRef.current.getBoundingClientRect().left
+        : rect.right - me.clientX;
       const clamped = Math.min(Math.max(newWidth, 280), rect.width - 320);
       setPanelWidth(clamped);
     };
@@ -101,12 +114,30 @@ function App() {
   // Sync color mode and accent to document body
   useEffect(() => {
     localStorage.setItem("color-mode", colorMode);
-    localStorage.setItem("accent-color", accent);
+    localStorage.setItem("accent", accent);
+    localStorage.setItem("chat-side", chatSide);
+    localStorage.setItem("default-tab", defaultTab);
+    chatSideRef.current = chatSide;
+    defaultTabRef.current = defaultTab;
     const classes = [];
     if (colorMode === "dark") classes.push("dark");
     classes.push(`accent-${accent}`);
     document.body.className = classes.join(" ");
-  }, [colorMode, accent]);
+  }, [colorMode, accent, chatSide, defaultTab]);
+
+  // Synced user preferences: save changes to the account (debounced), so
+  // they follow the user to any device.
+  useEffect(() => {
+    if (!prefsLoaded.current || !userRef.current) return undefined;
+    const t = setTimeout(() => {
+      apiFetch(`${API_BASE}/api/account/preferences`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ theme: colorMode, accent, chat_side: chatSide, default_tab: defaultTab }),
+      }).catch(() => { });
+    }, 600);
+    return () => clearTimeout(t);
+  }, [colorMode, accent, chatSide, defaultTab]);
 
   // Auto-scroll messages
   useEffect(() => {
@@ -147,7 +178,7 @@ function App() {
       setView("auth");
       return;
     }
-    if (path === "/app" || path === "/admin") {
+    if (path === "/app" || path === "/admin" || path === "/settings") {
       if (!current) {
         navigate("/login", { replace: true });
         return;
@@ -156,7 +187,7 @@ function App() {
         navigate("/app", { replace: true });
         return;
       }
-      setView(path === "/admin" ? "admin" : "workspace");
+      setView(path === "/admin" ? "admin" : path === "/settings" ? "settings" : "workspace");
       return;
     }
     if (current) {
@@ -189,6 +220,7 @@ function App() {
     setUser(null);
     setUsage(null);
     setVerifyModal(null);
+    prefsLoaded.current = false;
     setProjects([]);
     setCurrentProjectId(null);
     setCurrentArtifacts(null);
@@ -271,8 +303,55 @@ function App() {
     setUser(loggedInUser);
     loadProjects(accessToken);
     loadUsage();
+    loadAccount();
     // After login from /login or /signup, open the workspace; on page load keep the URL.
     navigate(AUTH_PATHS[goTo] || goTo === "/" ? "/app" : goTo, { replace: true });
+  };
+
+  const loadAccount = async () => {
+    try {
+      const res = await apiFetch(`${API_BASE}/api/account`);
+      if (!res.ok) return;
+      const acc = await res.json();
+      // null = nothing saved yet: keep this browser's choices; they get saved next.
+      const p = acc.preferences || {};
+      if (p.theme) setColorMode(p.theme);
+      if (p.accent) setAccent(p.accent);
+      if (p.chat_side) setChatSide(p.chat_side);
+      if (p.default_tab) setDefaultTab(p.default_tab);
+      setUser(prev => {
+        const merged = prev ? { ...prev, display_name: acc.display_name, email_verified: acc.email_verified } : prev;
+        userRef.current = merged;
+        return merged;
+      });
+      // Let the applied values settle before changes start saving again.
+      setTimeout(() => { prefsLoaded.current = true; }, 0);
+    } catch { }
+  };
+
+  // Called by the settings page after a password change or "sign out other
+  // devices": the server returns fresh tokens for this device.
+  const handleNewTokens = (tokens) => {
+    session.save(tokens.access_token, tokens.refresh_token);
+    setToken(tokens.access_token);
+  };
+
+  const updateUserFields = (fields) => {
+    setUser(prev => {
+      const merged = { ...prev, ...fields };
+      userRef.current = merged;
+      return merged;
+    });
+  };
+
+  // Default view: which tab opens after generating or opening a project.
+  const openDefaultTab = (artifacts) => {
+    const field = {
+      srs: "srs", architecture: "architecture_mermaid", erd: "erd_mermaid", class: "class_diagram_mermaid",
+      sequence: "sequence_diagram_mermaid", flowchart: "flowchart_mermaid", usecase: "use_case_diagram_mermaid",
+      activity: "activity_diagram_mermaid", dfd: "dfd_mermaid", sql: "sql_schema",
+    }[defaultTabRef.current];
+    setActiveTab(field && artifacts?.[field] ? defaultTabRef.current : "srs");
   };
 
   const handleEmailVerified = () => {
@@ -398,6 +477,7 @@ function App() {
 
     if (content && Object.keys(content).length > 0) {
       setCurrentArtifacts(content);
+      openDefaultTab(content);
       setMessages(prev => [
         ...prev,
         {
@@ -623,6 +703,7 @@ function App() {
 
       const artifacts = result.data;
       setCurrentArtifacts(artifacts);
+      openDefaultTab(artifacts);
       setIsSaved(true);
 
       if (artifacts.srs?.project_title && !projectTitle) {
@@ -857,6 +938,43 @@ function App() {
     return <ShareViewer shareToken={shareToken} />;
   }
 
+  if (view === "settings") {
+    return (
+      <>
+        <AccountSettings
+          user={user}
+          projects={projects}
+          colorMode={colorMode} setColorMode={setColorMode}
+          accent={accent} setAccent={setAccent}
+          chatSide={chatSide} setChatSide={setChatSide}
+          defaultTab={defaultTab} setDefaultTab={setDefaultTab}
+          onResetPanelWidth={() => { localStorage.removeItem("panel-width"); setPanelWidth(480); }}
+          onBack={() => navigate("/app")}
+          onOpenProject={(p) => { navigate("/app"); handleSelectProject(p); }}
+          onVerifyEmail={() => setVerifyModal({ justSignedUp: false })}
+          onUserChange={updateUserFields}
+          onNewTokens={handleNewTokens}
+          onToast={showToast}
+        />
+        {verifyModal && user && (
+          <VerifyEmailModal
+            email={user.email}
+            justSignedUp={false}
+            onClose={() => setVerifyModal(null)}
+            onVerified={handleEmailVerified}
+          />
+        )}
+        <div className="toast-container">
+          {toasts.map(t => (
+            <div key={t.id} className={`toast ${t.type}`}>
+              {t.type === "ok" ? "✓" : "✕"} {t.message}
+            </div>
+          ))}
+        </div>
+      </>
+    );
+  }
+
   if (view === "admin") {
     return (
       <>
@@ -877,7 +995,7 @@ function App() {
   }
 
   return (
-    <div className={`dashboard-container ${isSidebarCollapsed ? 'sidebar-collapsed-active' : ''}`} ref={containerRef}>
+    <div className={`dashboard-container ${isSidebarCollapsed ? 'sidebar-collapsed-active' : ''} ${chatSide === 'right' ? 'chat-right' : ''}`} ref={containerRef}>
       {/* Mobile Drawer Overlay Backdrop */}
       {mobileSidebarOpen && (
         <div className="sidebar-overlay" onClick={() => setMobileSidebarOpen(false)} />
@@ -892,6 +1010,7 @@ function App() {
         onDeleteProject={handleDeleteProject}
         onRenameProject={handleRenameProject}
         onViewAdmin={() => navigate("/admin")}
+        onOpenSettings={() => navigate("/settings")}
         onLogout={handleLogout}
         accent={accent}
         setAccent={setAccent}
@@ -1137,6 +1256,7 @@ function App() {
       />
 
       <div
+        ref={panelRef}
         className={`artifacts-panel ${mobileActiveView === "artifacts" ? "active-view" : ""}`}
         style={{ width: panelWidth, minWidth: panelWidth, maxWidth: panelWidth }}
       >

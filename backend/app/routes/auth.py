@@ -9,7 +9,7 @@ from backend.app.core import rate_limit
 from backend.app.schemas.auth import (
     ForgotPasswordRequest, ResetPasswordRequest, Token, VerifyEmailRequest, VerifyResetCodeRequest, TokenRefreshRequest, UserCreate, UserLogin, UserOut,
 )
-from backend.app.services import email_verification, limits
+from backend.app.services import account, email_verification, limits
 from backend.app.services.email_check import check_real_email
 from backend.app.services.auth_service import (
     authenticate_user, create_guest_user, create_password_reset, find_resettable_user, verify_reset_code, create_user_tokens, refresh_user_token,
@@ -167,6 +167,7 @@ def logout(
 def get_me(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     out = UserOut.model_validate(current_user)
     out.email_verified = email_verification.is_verified(db, current_user)
+    out.display_name = account.display_name(db, current_user)
     return out
 
 @router.post("/guest", response_model=Token)

@@ -80,10 +80,31 @@ body.dark {
 }
 
 /* ---------- Accent Color Overrides ---------- */
-body.accent-blue, body.accent-green, body.accent-purple, body.accent-orange, body.accent-pink {
+/* Orange is the brand default; the others are a user preference (Settings → Preferences). */
+body.accent-orange {
   --accent:       #ff5b24;
   --accent-light: rgba(255, 91, 36, 0.08);
   --accent-hover: #e04a16;
+}
+body.accent-blue {
+  --accent:       #2f81f7;
+  --accent-light: rgba(47, 129, 247, 0.1);
+  --accent-hover: #1f6feb;
+}
+body.accent-green {
+  --accent:       #2da44e;
+  --accent-light: rgba(45, 164, 78, 0.1);
+  --accent-hover: #218739;
+}
+body.accent-purple {
+  --accent:       #8b5cf6;
+  --accent-light: rgba(139, 92, 246, 0.1);
+  --accent-hover: #7c3aed;
+}
+body.accent-pink {
+  --accent:       #db2777;
+  --accent-light: rgba(219, 39, 119, 0.1);
+  --accent-hover: #be185d;
 }
 
 /* ---------- Reset ---------- */
@@ -415,7 +436,7 @@ body:not(.dark) .auth-container-wrapper {
   color: var(--text-sec, #8b949e);
   cursor: pointer;
 }
-.password-toggle:hover:not(:disabled) { color: var(--text-main, #c9d1d9); }
+.password-toggle:hover:not(:disabled) { color: var(--text); }
 .password-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .password-toggle:disabled { cursor: default; opacity: 0.5; }
 
@@ -2475,7 +2496,7 @@ body.dark .donts-card .guideline-card-header {
   border-radius: 8px;
   font-size: 12.5px;
   line-height: 1.4;
-  color: var(--text-main, #c9d1d9);
+  color: var(--text);
 }
 .verify-banner span { flex: 1; }
 .verify-banner-btn {
@@ -2491,16 +2512,125 @@ body.dark .donts-card .guideline-card-header {
 }
 .verify-modal { max-width: 440px; }
 .verify-modal form { display: flex; flex-direction: column; gap: 8px; }
-.verify-text { font-size: 14px; line-height: 1.5; color: var(--text-main, #c9d1d9); margin: 0 0 10px; }
+.verify-text { font-size: 14px; line-height: 1.5; color: var(--text); margin: 0 0 10px; }
 .verify-list { margin: 0 0 14px; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--text-sec, #8b949e); }
 .verify-actions { display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
 .verify-actions .verify-primary { width: auto; padding: 0 20px; }
 .verify-later-btn {
   background: none;
   border: 1px solid var(--border2, #30363d);
-  color: var(--text-main, #c9d1d9);
+  color: var(--text);
   border-radius: 999px;
   height: 40px;
   padding: 0 18px;
   cursor: pointer;
 }
+
+/* ── Layout preference: chat panel on the right ──────────── */
+.dashboard-container.chat-right .sidebar { order: 0; }
+.dashboard-container.chat-right .artifacts-panel { order: 1; border-left: none; border-right: 1px solid var(--border); }
+.dashboard-container.chat-right .panel-resize-handle { order: 2; }
+.dashboard-container.chat-right .chat-area { order: 3; }
+
+/* ── Sidebar: user row opens settings ────────────────────── */
+.sidebar-user-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  padding: 4px;
+  margin: -4px;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.sidebar-user-link:hover { background: var(--border); }
+.sidebar-settings-icon { flex-shrink: 0; color: var(--text-sec); }
+
+/* ── Account settings page ───────────────────────────────── */
+.settings-page { min-height: 100vh; background: var(--bg); color: var(--text); }
+.settings-topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 24px; border-bottom: 1px solid var(--border);
+}
+.settings-back { background: none; border: none; color: var(--text-sec); font-size: 14px; cursor: pointer; padding: 6px 0; }
+.settings-back:hover { color: var(--text); }
+.settings-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.settings-body { display: flex; gap: 32px; max-width: 920px; margin: 0 auto; padding: 32px 24px 64px; }
+.settings-nav { width: 180px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; }
+.settings-nav h1 { font-size: 20px; margin: 0 0 14px; }
+.settings-nav-btn {
+  text-align: left; background: none; border: none; color: var(--text-sec);
+  padding: 8px 12px; border-radius: 6px; font-size: 14px; cursor: pointer;
+}
+.settings-nav-btn:hover { background: var(--border); color: var(--text); }
+.settings-nav-btn.active { background: var(--border); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.settings-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.settings-card { border: 1px solid var(--border); background: var(--surface); border-radius: 10px; padding: 20px; }
+.settings-card h2 { font-size: 15px; margin: 0 0 6px; }
+.settings-card h3 { font-size: 13px; color: var(--text-sec); font-weight: 600; margin: 18px 0 8px; }
+.settings-help { font-size: 13px; color: var(--text-sec); margin: 0 0 12px; line-height: 1.5; }
+.settings-sync-note { margin: 0; }
+.settings-row-form { display: flex; gap: 10px; }
+.settings-row-form .auth-custom-input { flex: 1; }
+.settings-form { display: flex; flex-direction: column; gap: 6px; max-width: 380px; }
+.settings-form .settings-primary-btn { margin-top: 10px; align-self: flex-start; }
+.settings-primary-btn, .settings-secondary-btn, .settings-danger-btn {
+  height: 40px; padding: 0 18px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.settings-primary-btn { background: var(--accent); color: #fff; border: none; }
+.settings-secondary-btn { background: none; color: var(--text); border: 1px solid var(--border2); }
+.settings-danger-btn { background: none; color: #f85149; border: 1px solid rgba(248, 81, 73, 0.5); }
+.settings-danger-btn:hover:not(:disabled) { background: rgba(248, 81, 73, 0.1); }
+.settings-primary-btn:disabled, .settings-secondary-btn:disabled, .settings-danger-btn:disabled { opacity: 0.5; cursor: default; }
+.settings-link-btn { background: none; border: none; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; padding: 4px 0; }
+.profile-head { display: flex; align-items: center; gap: 14px; }
+.profile-avatar {
+  width: 52px; height: 52px; border-radius: 50%; background: var(--accent); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; flex-shrink: 0;
+}
+.profile-name { font-size: 17px; font-weight: 700; }
+.profile-sub { font-size: 13px; color: var(--text-sec); margin-top: 2px; overflow-wrap: anywhere; }
+.settings-email-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+.badge-ok { color: #3fb950; background: rgba(63, 185, 80, 0.12); }
+.badge-warn { color: #d29922; background: rgba(210, 153, 34, 0.14); }
+.settings-projects { list-style: none; margin: 0; padding: 0; }
+.settings-projects li {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 0; border-top: 1px solid var(--border);
+}
+.settings-projects li:first-child { border-top: none; padding-top: 0; }
+.settings-projects .settings-help { margin: 2px 0 0; font-size: 12px; }
+.settings-project-title { font-size: 14px; font-weight: 600; }
+.settings-segment { display: inline-flex; border: 1px solid var(--border2); border-radius: 8px; padding: 3px; gap: 3px; }
+.settings-segment button {
+  background: none; border: none; color: var(--text-sec); padding: 7px 14px; border-radius: 6px; font-size: 13px; cursor: pointer;
+}
+.settings-segment button.active { background: var(--accent); color: #fff; font-weight: 600; }
+.settings-swatches { display: flex; gap: 10px; }
+.settings-swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+.settings-swatch.active { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
+.settings-select { max-width: 280px; }
+.settings-page button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 700px) {
+  .settings-body { flex-direction: column; gap: 16px; padding: 20px 16px 48px; }
+  .settings-nav { width: auto; flex-direction: row; overflow-x: auto; }
+  .settings-nav h1 { display: none; }
+  .settings-nav-btn.active { box-shadow: inset 0 -2px 0 var(--accent); }
+  .settings-row-form { flex-direction: column; }
+  .settings-row-form .auth-custom-input { flex: none; }
+}
+
+.settings-page .auth-custom-input {
+  background: var(--bg);
+  border: 1.5px solid var(--border2);
+  color: var(--text);
+}
+.settings-page .auth-custom-input:focus { border-color: var(--accent); }
+.settings-page .badge { text-transform: none; letter-spacing: 0; }
