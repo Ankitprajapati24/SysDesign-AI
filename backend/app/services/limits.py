@@ -82,6 +82,8 @@ def check_new_project(db: Session, user: User) -> None:
     if db.query(Project).filter(Project.user_id == user.id).count() >= limit:
         unverified = user.role == "user" and limit == settings.MAX_PROJECTS_UNVERIFIED \
             and not email_verification.is_verified(db, user)
-        hint = (f" Verify your email to create up to {settings.MAX_PROJECTS_USER}." if unverified
-                else f" Delete a project you no longer need to create a new one.{_guest_hint(user)}")
-        raise HTTPException(status_code=403, detail=f"You have reached the limit of {limit} projects.{hint}")
+        if unverified:
+            raise HTTPException(status_code=403, detail="You have reached the project limit for unverified "
+                                "accounts. Verify your email to create more projects.")
+        raise HTTPException(status_code=403, detail=f"You have reached the limit of {limit} projects. "
+                            f"Delete a project you no longer need to create a new one.{_guest_hint(user)}")

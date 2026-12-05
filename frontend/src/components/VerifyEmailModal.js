@@ -4,7 +4,7 @@ import { apiFetch } from '../utils/api';
 
 // "Verify later" popup: explains why to verify, sends a 6-digit code,
 // and confirms it. The user can always close it and verify later.
-export default function VerifyEmailModal({ email, justSignedUp, projectLimit, fullProjectLimit, onClose, onVerified }) {
+export default function VerifyEmailModal({ email, justSignedUp, onClose, onVerified }) {
   const [step, setStep] = useState('intro'); // intro -> code -> done
   const [code, setCode] = useState('');
   const [notice, setNotice] = useState('');
@@ -89,7 +89,7 @@ export default function VerifyEmailModal({ email, justSignedUp, projectLimit, fu
               Please confirm <strong>{email}</strong> is your email. It takes 30 seconds.
             </p>
             <ul className="verify-list">
-              <li>Unverified accounts can create only <strong>{projectLimit} projects</strong> (verified: {fullProjectLimit}).</li>
+              <li>Unverified accounts can create only a <strong>few projects</strong>.</li>
               <li>Unverified accounts may be <strong>deleted after 30 days</strong>, and you could lose your work.</li>
               <li>A verified email is how you get back in if you forget your password.</li>
             </ul>
@@ -131,7 +131,7 @@ export default function VerifyEmailModal({ email, justSignedUp, projectLimit, fu
         {step === 'done' && (
           <>
             <p className="verify-text">
-              Thanks! <strong>{email}</strong> is verified. You can now create up to {fullProjectLimit} projects.
+              Thanks! <strong>{email}</strong> is verified. You can now create more projects.
             </p>
             <div className="verify-actions">
               <button className="auth-submit-pill-btn verify-primary" onClick={onClose}>Continue →</button>
