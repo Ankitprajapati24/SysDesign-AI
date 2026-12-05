@@ -980,7 +980,7 @@ function App() {
         {user?.role === "user" && user.email_verified === false && (
           <div className="verify-banner" role="status">
             <span>
-              <strong>Verify your email.</strong> Unverified accounts are limited to {usage?.project_limit ?? 3} projects
+              <strong>Verify your email.</strong> Unverified accounts can create only a few projects
               and may be deleted after 30 days.
             </span>
             <button className="verify-banner-btn" onClick={() => setVerifyModal({ justSignedUp: false })}>
@@ -1123,7 +1123,6 @@ function App() {
           {usage && usage.ai_limit != null && (
             <div className={`usage-meter ${usage.ai_limit - usage.ai_used <= 1 ? "low" : ""}`}>
               {Math.max(usage.ai_limit - usage.ai_used, 0)} of {usage.ai_limit} AI requests left today
-              {" · "}{usage.projects}/{usage.project_limit} projects
               {user?.role === "guest" && " · sign up for more"}
             </div>
           )}
@@ -1285,8 +1284,6 @@ function App() {
         <VerifyEmailModal
           email={user.email}
           justSignedUp={verifyModal.justSignedUp}
-          projectLimit={usage?.project_limit ?? 3}
-          fullProjectLimit={20}
           onClose={() => setVerifyModal(null)}
           onVerified={handleEmailVerified}
         />
