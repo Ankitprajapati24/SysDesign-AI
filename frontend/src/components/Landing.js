@@ -1,14 +1,10 @@
 import React from 'react';
 import Logo from './Logo';
+import SocialLinks from './SocialLinks';
+import { DEVELOPER } from '../data/developer';
 
-export default function Landing({ onGetStarted, brandName = "ArchFlow", colorMode, onToggleTheme }) {
+export default function Landing({ onGetStarted, onOpenDeck, brandName = "ArchFlow", colorMode, onToggleTheme }) {
   // Static content that can be easily edited later
-  const developer = [
-    { name: "Ankit Prajapati" },
-    //{ name: "Anuj Patel", role: "CSE 3rd Year" },
-    //{ name: "Minisha Solanki", role: "CSE 3rd Year" },
-    //{ name: "Aniza Hashmi", role: "CSE 3rd Year" }
-  ];
 
   const features = [
     {
@@ -56,6 +52,9 @@ export default function Landing({ onGetStarted, brandName = "ArchFlow", colorMod
               Light
             </button>
           </div>
+          <button type="button" className="landing-deck-link" onClick={() => onOpenDeck()}>
+            Pitch deck
+          </button>
           <button className="landing-minimal-signin" onClick={() => onGetStarted('login')}>
             Sign In
           </button>
@@ -74,6 +73,9 @@ export default function Landing({ onGetStarted, brandName = "ArchFlow", colorMod
         <div className="landing-minimal-cta-group">
           <button className="landing-minimal-cta-btn" onClick={() => onGetStarted('register')}>
             Get Started Free
+          </button>
+          <button type="button" className="landing-secondary-cta" onClick={() => onOpenDeck()}>
+            See the pitch deck →
           </button>
         </div>
       </main>
@@ -94,18 +96,25 @@ export default function Landing({ onGetStarted, brandName = "ArchFlow", colorMod
       <section className="landing-minimal-team">
         <h2 className="team-section-title">Developer</h2>
         <div className="landing-minimal-team-grid">
-          {developer.map((member, i) => (
-            <div className="team-member-col" key={i}>
-              <span className="member-name">{member.name}</span>
-          
-            </div>
-          ))}
+          <div className="team-member-col">
+            <span className="member-name">{DEVELOPER.name}</span>
+            {DEVELOPER.role && <span className="member-role">{DEVELOPER.role}</span>}
+            <SocialLinks className="landing-socials" />
+            <button type="button" className="landing-about-link" onClick={() => onOpenDeck('developer')}>
+              About the developer →
+            </button>
+          </div>
         </div>
       </section>
 
       {/* ── Footer ── */}
       <footer className="landing-minimal-footer">
         <p>© 2026 {brandName}. Built for System Design & Engineering.</p>
+        <div className="landing-footer-links">
+          <button type="button" onClick={() => onOpenDeck()}>Pitch deck</button>
+          <button type="button" onClick={() => onOpenDeck('developer')}>Contact the developer</button>
+          <SocialLinks className="landing-socials small" />
+        </div>
       </footer>
     </div>
   );

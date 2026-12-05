@@ -2863,3 +2863,34 @@ body.dark .donts-card .guideline-card-header {
 .chat-typing span:nth-child(3) { animation-delay: 0.3s; }
 @keyframes chat-dot { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .chat-typing span { animation: none; opacity: 0.6; } }
+
+/* ── Pitch deck links & developer socials ───────────────── */
+.landing-deck-link {
+  background: none; border: none; color: var(--text-sec); font-size: 14px; font-weight: 600; cursor: pointer; padding: 6px 4px;
+}
+.landing-deck-link:hover { color: var(--accent); }
+.landing-secondary-cta {
+  background: none; border: 1px solid var(--border2); color: var(--text); border-radius: 999px;
+  padding: 12px 22px; font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.landing-secondary-cta:hover { border-color: var(--accent); color: var(--accent); }
+.member-role { display: block; color: var(--text-sec); font-size: 13.5px; margin-top: 2px; }
+.landing-socials { display: flex; gap: 10px; justify-content: center; margin-top: 10px; }
+.landing-socials a {
+  width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border2); display: grid; place-items: center;
+  color: var(--text-sec);
+}
+.landing-socials a:hover { color: var(--accent); border-color: var(--accent); }
+.landing-socials svg { width: 16px; height: 16px; fill: currentColor; }
+.landing-socials.small { margin-top: 0; }
+.landing-socials.small a { width: 28px; height: 28px; }
+.landing-socials.small svg { width: 13px; height: 13px; }
+.landing-about-link { margin-top: 10px; background: none; border: none; color: var(--accent); font-weight: 600; font-size: 14px; cursor: pointer; }
+.landing-footer-links { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; margin-top: 8px; }
+.landing-footer-links > button { background: none; border: none; color: var(--text-sec); font-size: 13px; cursor: pointer; }
+.landing-footer-links > button:hover { color: var(--accent); }
+.sidebar-about-btn {
+  background: none; border: 1px solid var(--border); color: var(--text-sec); border-radius: 6px;
+  padding: 6px 10px; font-size: 12.5px; cursor: pointer;
+}
+.sidebar-about-btn:hover { color: var(--text); background: var(--border); }
