@@ -5,6 +5,17 @@ const list = (v) => (Array.isArray(v) ? v : []);
 
 const PRIORITY_LABEL = { must: "Must", should: "Should", could: "Could" };
 
+// Section titles follow the SRS standard chosen when generating.
+const TITLES = {
+  ieee29148: { intro: "Introduction", users: "Stakeholders and Users", fr: "Functional Requirements",
+    nfr: "Performance and Quality Requirements", constraints: "Design Constraints", assumptions: "Assumptions and Dependencies" },
+  ieee830: { intro: "Introduction", users: "User Characteristics", fr: "Functional Requirements",
+    nfr: "Non-Functional Requirements", constraints: "Constraints", assumptions: "Assumptions and Dependencies" },
+  agile: { intro: "Product Vision", users: "Personas", fr: "User Stories",
+    nfr: "Quality Attributes", constraints: "Constraints", assumptions: "Assumptions" },
+};
+const STANDARD_LABEL = { ieee29148: "ISO/IEC/IEEE 29148:2018", ieee830: "IEEE Std 830-1998", agile: "Agile user stories" };
+
 function SRSView({ srs }) {
   if (!srs || typeof srs !== "object") {
     return <div className="srs-view"><p>No SRS available.</p></div>;
@@ -18,19 +29,23 @@ function SRSView({ srs }) {
   const arch = srs.architecture && typeof srs.architecture === "object" ? srs.architecture : null;
   let n = 0;
   const num = () => ++n;
+  const standard = TITLES[srs.standard] ? srs.standard : null;
+  const T = TITLES[standard || "ieee830"];
+  const agile = standard === "agile";
 
   return (
     <div className="srs-view">
       <h2>{srs.project_title}</h2>
+      {standard && <div className="srs-standard-badge">Standard: {STANDARD_LABEL[standard]}</div>}
 
       <section>
-        <h3>{num()}. Introduction</h3>
+        <h3>{num()}. {T.intro}</h3>
         <p><strong>Purpose:</strong> {srs.purpose}</p>
         <p><strong>Scope:</strong> {srs.scope}</p>
       </section>
 
       <section>
-        <h3>{num()}. User Classes</h3>
+        <h3>{num()}. {T.users}</h3>
         <ul>
           {list(srs.user_classes).map((u, i) => (
             <li key={i}>{u}</li>
@@ -39,7 +54,7 @@ function SRSView({ srs }) {
       </section>
 
       <section>
-        <h3>{num()}. Functional Requirements</h3>
+        <h3>{num()}. {T.fr}</h3>
         <table className="req-table">
           <thead>
             <tr>
@@ -56,7 +71,7 @@ function SRSView({ srs }) {
                 {hasPriority && <td>{PRIORITY_LABEL[req.priority] || req.priority}</td>}
                 <td>{req.title}</td>
                 <td>
-                  {req.description}
+                  {agile && req.user_story ? <strong className="srs-story">{req.user_story}</strong> : req.description}
                   {list(req.acceptance_criteria).length > 0 && (
                     <ul style={{ marginTop: 6, marginBottom: 0 }}>
                       {req.acceptance_criteria.map((c, i) => (
@@ -72,7 +87,7 @@ function SRSView({ srs }) {
       </section>
 
       <section>
-        <h3>{num()}. Non-Functional Requirements</h3>
+        <h3>{num()}. {T.nfr}</h3>
         <table className="req-table">
           <thead>
             <tr>
@@ -94,7 +109,7 @@ function SRSView({ srs }) {
       </section>
 
       <section>
-        <h3>{num()}. Constraints</h3>
+        <h3>{num()}. {T.constraints}</h3>
         <ul>
           {list(srs.constraints).map((c, i) => (
             <li key={i}>{c}</li>
@@ -104,7 +119,7 @@ function SRSView({ srs }) {
 
       {assumptions.length > 0 && (
         <section>
-          <h3>{num()}. Assumptions</h3>
+          <h3>{num()}. {T.assumptions}</h3>
           <ul>
             {assumptions.map((a, i) => (
               <li key={i}>{a}</li>

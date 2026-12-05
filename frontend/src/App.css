@@ -2774,3 +2774,67 @@ body.dark .donts-card .guideline-card-header {
 @media (max-width: 900px) {
   .fb-admin-body { grid-template-columns: 1fr; }
 }
+
+/* ── Generate options ───────────────────────────────────── */
+.gen-options { position: relative; margin-bottom: 6px; }
+.gen-options-summary {
+  width: 100%; display: flex; align-items: center; gap: 6px; text-align: left;
+  background: var(--surface); border: 1px dashed var(--border2); border-radius: 8px;
+  padding: 6px 10px; font-size: 12.5px; color: var(--text-sec); cursor: pointer;
+}
+.gen-options-summary:hover:not(:disabled) { border-color: var(--accent); color: var(--text); }
+.gen-options-label { font-weight: 600; color: var(--text); }
+.gen-options-what { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gen-options-change { color: var(--accent); font-weight: 600; flex-shrink: 0; }
+.gen-options-panel {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 40;
+  background: var(--bg); border: 1px solid var(--border2); border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25); padding: 14px; max-height: 70vh; overflow: auto;
+}
+.gen-options-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 14px; color: var(--text); }
+.gen-group { border: none; padding: 0; margin: 0 0 12px; }
+.gen-group legend { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-sec); margin-bottom: 6px; }
+.gen-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.gen-chip {
+  display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border2); border-radius: 999px;
+  padding: 5px 11px; font-size: 12.5px; color: var(--text); cursor: pointer; user-select: none;
+}
+.gen-chip input { accent-color: var(--accent); margin: 0; }
+.gen-chip.on { border-color: var(--accent); background: var(--accent-light); }
+.gen-standards { display: flex; flex-direction: column; gap: 6px; }
+.gen-standard { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--border2); border-radius: 8px; padding: 8px 10px; cursor: pointer; color: var(--text); }
+.gen-standard.on { border-color: var(--accent); background: var(--accent-light); }
+.gen-standard input { accent-color: var(--accent); margin-top: 3px; }
+.gen-standard strong { display: block; font-size: 13px; }
+.gen-standard small { display: block; font-size: 12px; color: var(--text-sec); }
+.gen-hint { font-size: 11.5px; color: var(--text-sec); margin: 6px 0 0; }
+
+/* DFD level switcher */
+.dfd-levels { display: flex; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.dfd-levels button {
+  background: none; border: 1px solid var(--border2); color: var(--text-sec); border-radius: 999px;
+  padding: 4px 12px; font-size: 12px; cursor: pointer;
+}
+.dfd-levels button.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+/* Export menu */
+.export-menu { position: relative; }
+.export-dropdown {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; width: 270px;
+  background: var(--bg); border: 1px solid var(--border2); border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25); padding: 6px;
+}
+.export-dropdown-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-sec); padding: 6px 8px 4px; }
+.export-item {
+  width: 100%; display: flex; flex-direction: column; gap: 2px; text-align: left; background: none; border: none;
+  border-radius: 6px; padding: 8px; cursor: pointer; color: var(--text);
+}
+.export-item:hover { background: var(--border); }
+.export-item-label { font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.export-item-hint { font-size: 11.5px; color: var(--text-sec); }
+.export-badge { font-size: 10px; font-weight: 700; color: #fff; background: var(--accent); border-radius: 999px; padding: 1px 7px; }
+.srs-standard-badge {
+  display: inline-block; font-size: 12px; font-weight: 600; color: var(--accent);
+  background: var(--accent-light); border-radius: 999px; padding: 3px 10px; margin: -4px 0 12px;
+}
+.srs-story { font-weight: 600; }

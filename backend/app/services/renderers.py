@@ -41,10 +41,19 @@ def _plain(text: str) -> str:
 
 # ── SRS ─────────────────────────────────────────────────────────────────────
 
-def render_srs(m: DesignModel, gaps: List[str]) -> Dict:
-    """Same shape the frontend SRSView already understands, plus extras."""
+def _user_story(r, actor_names) -> str:
+    who = next((actor_names[x] for x in r.actor_ids if x in actor_names), "user")
+    want = r.title[:1].lower() + r.title[1:] if r.title else "use the system"
+    story = f"As a {who}, I want to {want}"
+    return story + (f", so that {r.benefit.rstrip('.')}." if r.benefit else ".")
+
+
+def render_srs(m: DesignModel, gaps: List[str], standard: str = "ieee29148") -> Dict:
+    """Same shape the frontend SRSView already understands, plus extras.
+    `standard` decides the document's section layout (ieee29148, ieee830, agile)."""
     actor_names = {a.id: a.name for a in m.actors}
     return {
+        "standard": standard,
         "project_title": m.title,
         "purpose": m.purpose,
         "scope": m.scope,
@@ -57,6 +66,7 @@ def render_srs(m: DesignModel, gaps: List[str]) -> Dict:
                 "priority": r.priority,
                 "acceptance_criteria": r.acceptance_criteria,
                 "actors": [actor_names[x] for x in r.actor_ids if x in actor_names],
+                **({"user_story": _user_story(r, actor_names)} if standard == "agile" else {}),
             }
             for r in m.functional_requirements
         ],
@@ -250,6 +260,31 @@ def render_use_case_diagram(m: DesignModel) -> str:
     return "\n".join(lines)
 
 
+def render_dfd_context(m: DesignModel) -> str:
+    """DFD Level 0 (context diagram): the whole system as one process, with the
+    external entities (actors and third-party services) and the data flowing
+    between them. Drawn from the model, so it is always consistent and free."""
+    lines = ["flowchart LR", f'    sys(("0 {_label(m.title)} System"))']
+    for a in m.actors:
+        names = [uc.name for uc in m.use_cases if a.id in uc.actor_ids][:3]
+        inbound = ", ".join(names) if names else "requests"
+        lines.append(f'    ent_{_node(a.id)}["{_label(a.name)}"]')
+        lines.append(f'    ent_{_node(a.id)} -->|"{_label(inbound)}"| sys')
+        lines.append(f'    sys -->|"{_label(a.name)} responses"| ent_{_node(a.id)}')
+    externals = [c for c in m.components if c.kind == "external"]
+    ext_ids = {c.id for c in externals}
+    for c in externals:
+        lines.append(f'    ext_{_node(c.id)}["{_label(c.name)}"]')
+        labels = [x.label for x in m.connections if c.id in (x.from_id, x.to_id) and x.label][:2]
+        flow = ", ".join(labels) if labels else "data"
+        outward = any(x.to_id == c.id and x.from_id not in ext_ids for x in m.connections)
+        if outward or not labels:
+            lines.append(f'    sys -->|"{_label(flow)}"| ext_{_node(c.id)}')
+        if any(x.from_id == c.id for x in m.connections):
+            lines.append(f'    ext_{_node(c.id)} -->|"{_label(flow)} result"| sys')
+    return "\n".join(lines)
+
+
 def _node(raw_id: str) -> str:
     return "".join(c if c.isalnum() else "_" for c in raw_id)
 
@@ -325,9 +360,10 @@ def render_architecture(m: DesignModel) -> str:
     return "\n".join(lines)
 
 
-def render_all(m: DesignModel, gaps: List[str]) -> Dict:
+def render_all(m: DesignModel, gaps: List[str], standard: str = "ieee29148") -> Dict:
     return {
-        "srs": render_srs(m, gaps),
+        "srs": render_srs(m, gaps, standard),
+        "dfd_level0_mermaid": render_dfd_context(m),
         "erd_mermaid": render_erd(m),
         "sql_schema": render_sql(m),
         "class_diagram_mermaid": render_class_diagram(m),

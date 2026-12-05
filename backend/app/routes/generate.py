@@ -19,6 +19,7 @@ from backend.app.services.design_model import diff_models
 from backend.app.services.project_service import get_project
 from backend.app.services.prompt_builder import build_edit_prompt, build_main_prompt
 from backend.app.services import workspace_service as ws_service
+from backend.app.services import generation_options
 
 logger = logging.getLogger("designdoc")
 router = APIRouter()
@@ -37,9 +38,9 @@ def _enforce_generation_limits(request: Request, user: User) -> None:
     )
 
 
-def _run(build_prompt) -> pipeline.GenerationResult:
+def _run(build_prompt, options) -> pipeline.GenerationResult:
     try:
-        return pipeline.run_llm(build_prompt)
+        return pipeline.run_llm(build_prompt, options)
     except pipeline.GenerationFailed as e:
         if e.quota:
             raise HTTPException(
@@ -75,7 +76,8 @@ def generate_artifacts(
     limits.check_ai(db, current_user)
     # Check the workspace before the (slow, limited) AI call, not after.
     workspace = ws_service.resolve(db, current_user, project.workspace_id)
-    result = _run(lambda err: build_main_prompt(project.description, err))
+    options = project.options
+    result = _run(lambda err: build_main_prompt(project.description, err, options), options)
     limits.record_ai(db, current_user, "generate")
     try:
         saved, version = pipeline.create_project(db, current_user.id, project.description, result)
@@ -112,12 +114,13 @@ def edit_project(
 
     current = pipeline.load_artifacts(project)
     old_model = pipeline.load_model(current)
+    options = generation_options.from_artifacts(current)  # keep the project's selection
 
     if old_model is not None:
         # Defaults left out to keep the prompt small (free-tier token limits).
         snapshot = {"model": old_model.model_dump(exclude_defaults=True)}
-        snapshot.update({k: current.get(k, "") for k in pipeline.BEHAVIOUR_DIAGRAMS})
-        result = _run(lambda err: build_edit_prompt(snapshot, body.instruction, err))
+        snapshot.update({k: current.get(k, "") for k in options.ai_diagrams()})
+        result = _run(lambda err: build_edit_prompt(snapshot, body.instruction, err, options), options)
         changes = diff_models(old_model, result.model)
     else:
         # Project created before the design model existed: rebuild it from
@@ -127,7 +130,7 @@ def edit_project(
             f"{project.description or project.title}\n\nExisting requirements (SRS JSON):\n{srs}"
             f"\n\nAlso apply this change:\n{body.instruction}"
         )
-        result = _run(lambda err: build_main_prompt(description, err))
+        result = _run(lambda err: build_main_prompt(description, err, options), options)
         changes = ["Rebuilt this project with the new editable design model"]
 
     limits.record_ai(db, current_user, "edit")

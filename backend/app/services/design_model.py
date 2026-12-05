@@ -85,6 +85,7 @@ class FunctionalRequirement(BaseModel):
     priority: Priority = "should"
     acceptance_criteria: List[str] = []
     actor_ids: List[str] = []
+    benefit: str = ""  # "so that ..." part of an Agile user story
 
 
 class NonFunctionalRequirement(BaseModel):
