@@ -78,3 +78,15 @@ def get_current_admin(
         )
     return current_user
 
+
+
+def get_optional_user(
+    request: Request,
+    token: str | None = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """The signed-in user, or None (for endpoints that also work signed out)."""
+    try:
+        return get_current_user(request, token, db)
+    except HTTPException:
+        return None

@@ -75,3 +75,34 @@ def send_verification_code(to: str, code: str) -> bool:
     text = (f"Your ArcFlow email verification code is {spaced}.\n"
             "It expires in 10 minutes. If you did not create an ArcFlow account, ignore this email.")
     return send_email(to, f"Verify your email for ArcFlow: {spaced}", html, text)
+
+
+def _feedback_email(to: str, subject: str, intro: str, body: str, outro: str) -> bool:
+    import html as _html
+    if not email_configured():
+        logger.warning("Feedback email to %s (email not configured): %s | %s", to, subject, body[:200])
+        return True
+    safe = _html.escape(body).replace("\n", "<br>")
+    html = f"""<div style="font-family:Arial,sans-serif;font-size:15px;color:#222">
+<p>{_html.escape(intro)}</p>
+<div style="border-left:3px solid #ff5b24;padding:8px 14px;margin:14px 0;background:#fafafa">{safe}</div>
+<p>{_html.escape(outro)}</p>
+<p style="color:#777">Thanks for helping us improve ArcFlow.</p>
+</div>"""
+    text = f"{intro}\n\n{body}\n\n{outro}\n\nThanks for helping us improve ArcFlow."
+    return send_email(to, subject, html, text)
+
+
+# Plain-text instructions instead of links: Brevo's click tracking breaks links.
+def send_feedback_reply(to: str, report_id: int, body: str) -> bool:
+    return _feedback_email(
+        to, f"Reply to your ArcFlow report #{report_id}",
+        f"The ArcFlow team replied to your report #{report_id}:", body,
+        "To answer, open ArcFlow → Settings → My reports.")
+
+
+def send_feedback_fixed(to: str, report_id: int, summary: str) -> bool:
+    return _feedback_email(
+        to, f"Fixed: your ArcFlow report #{report_id}",
+        f"Good news! The problem you reported (#{report_id}) has been fixed:", summary or "(no description)",
+        "Please let us know if it works for you now: open ArcFlow → Settings → My reports and tap 👍 or 👎.")

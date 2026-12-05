@@ -1,3 +1,4 @@
+import { addCrumb } from "./telemetry";
 // Session handling shared by the whole app.
 //
 // Access tokens live 30 minutes. apiFetch() always sends the newest token and,
@@ -66,13 +67,26 @@ function withToken(options) {
   return { ...options, headers };
 }
 
+function apiCrumb(url, options, status) {
+  let path = url;
+  try { path = new URL(url, window.location.origin).pathname; } catch { /* keep url */ }
+  addCrumb("api", `${(options.method || "GET").toUpperCase()} ${path} → ${status}`);
+}
+
 export async function apiFetch(url, options = {}) {
-  let res = await fetch(url, withToken(options));
-  if (res.status === 401) {
-    if (await renewSession()) {
-      res = await fetch(url, withToken(options));
+  let res;
+  try {
+    res = await fetch(url, withToken(options));
+    if (res.status === 401) {
+      if (await renewSession()) {
+        res = await fetch(url, withToken(options));
+      }
+      if (res.status === 401) onExpired();
     }
-    if (res.status === 401) onExpired();
+  } catch (err) {
+    apiCrumb(url, options, "network error");
+    throw err;
   }
+  apiCrumb(url, options, res.status);
   return res;
 }

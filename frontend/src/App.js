@@ -6,6 +6,8 @@ import Auth from "./components/Auth";
 import PasswordInput from "./components/PasswordInput";
 import VerifyEmailModal from "./components/VerifyEmailModal";
 import AccountSettings from "./components/AccountSettings";
+import FeedbackModal from "./components/FeedbackModal";
+import { addCrumb, noteError } from "./utils/telemetry";
 import Sidebar from "./components/Sidebar";
 import ShareModal from "./components/ShareModal";
 import { apiFetch, onSessionEvents, renewSession, session } from "./utils/api";
@@ -204,6 +206,7 @@ function App() {
   };
 
   const navigate = (path, { replace = false } = {}) => {
+    addCrumb("nav", path);
     if (window.location.pathname !== path) {
       window.history[replace ? "replaceState" : "pushState"]({}, "", path);
     }
@@ -281,12 +284,54 @@ function App() {
   }, []);
 
   const showToast = (message, type = "ok") => {
-    const id = Date.now();
+    const id = Date.now() + Math.random();
+    if (type === "err") noteError(message);  // so "Report" can include it
     setToasts(prev => [...prev, { id, message, type }]);
     setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
-    }, 3000);
+    }, type === "err" ? 7000 : 3000);  // errors stay longer: time to click "Report"
   };
+
+  // Feedback form: null, or { kind, withError } while open.
+  const [feedback, setFeedback] = useState(null);
+  const [feedbackUnread, setFeedbackUnread] = useState(0);
+  const openFeedback = (kind = "bug", withError = false) => setFeedback({ kind, withError });
+
+  const loadFeedbackUnread = async () => {
+    try {
+      const res = await apiFetch(`${API_BASE}/api/feedback/unread`);
+      if (res.ok) setFeedbackUnread((await res.json()).count || 0);
+    } catch { }
+  };
+
+  // Toasts and the feedback form, shared by every screen.
+  const overlays = () => (
+    <>
+      {feedback && (
+        <FeedbackModal
+          user={user}
+          initialKind={feedback.kind}
+          withError={feedback.withError}
+          onClose={() => setFeedback(null)}
+        />
+      )}
+      <div className="toast-container">
+        {toasts.map(t => (
+          <div key={t.id} className={`toast ${t.type}`}>
+            {t.type === "ok" ? "✓" : "✕"} {t.message}
+            {t.type === "err" && (
+              <button className="toast-report-btn" onClick={() => {
+                setToasts(prev => prev.filter(x => x.id !== t.id));
+                openFeedback("bug", true);
+              }}>
+                Report
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </>
+  );
 
   const loadProjects = async (authToken) => {
     try {
@@ -369,6 +414,7 @@ function App() {
     loadWorkspaces();
     loadUsage();
     loadAccount();
+    loadFeedbackUnread();
     // After login from /login or /signup, open the workspace; on page load keep the URL.
     navigate(AUTH_PATHS[goTo] || goTo === "/" ? "/app" : goTo, { replace: true });
   };
@@ -967,13 +1013,7 @@ function App() {
           colorMode={colorMode}
           onToggleTheme={() => setColorMode(colorMode === 'dark' ? 'light' : 'dark')}
         />
-        <div className="toast-container">
-          {toasts.map(t => (
-            <div key={t.id} className={`toast ${t.type}`}>
-              {t.type === "ok" ? "✓" : "✕"} {t.message}
-            </div>
-          ))}
-        </div>
+        {overlays()}
       </>
     );
   }
@@ -990,13 +1030,10 @@ function App() {
           onToggleTheme={() => setColorMode(colorMode === 'dark' ? 'light' : 'dark')}
           onGuestLogin={handleGuestLogin}
         />
-        <div className="toast-container">
-          {toasts.map(t => (
-            <div key={t.id} className={`toast ${t.type}`}>
-              {t.type === "ok" ? "✓" : "✕"} {t.message}
-            </div>
-          ))}
-        </div>
+        <button className="auth-report-link" onClick={() => openFeedback("bug")}>
+          Having trouble? Report a problem
+        </button>
+        {overlays()}
       </>
     );
   }
@@ -1024,6 +1061,8 @@ function App() {
           workspaces={workspaces}
           initialSection={settingsSection}
           onWorkspacesChanged={() => loadWorkspaces()}
+          onOpenFeedback={() => openFeedback("bug")}
+          onReportsSeen={() => setFeedbackUnread(0)}
           onVerifyEmail={() => setVerifyModal({ justSignedUp: false })}
           onUserChange={updateUserFields}
           onNewTokens={handleNewTokens}
@@ -1037,13 +1076,7 @@ function App() {
             onVerified={handleEmailVerified}
           />
         )}
-        <div className="toast-container">
-          {toasts.map(t => (
-            <div key={t.id} className={`toast ${t.type}`}>
-              {t.type === "ok" ? "✓" : "✕"} {t.message}
-            </div>
-          ))}
-        </div>
+        {overlays()}
       </>
     );
   }
@@ -1056,13 +1089,7 @@ function App() {
           onCloseAdmin={() => navigate("/app")}
           onToast={showToast}
         />
-        <div className="toast-container">
-          {toasts.map(t => (
-            <div key={t.id} className={`toast ${t.type}`}>
-              {t.type === "ok" ? "✓" : "✕"} {t.message}
-            </div>
-          ))}
-        </div>
+        {overlays()}
       </>
     );
   }
@@ -1089,6 +1116,9 @@ function App() {
         onSwitchWorkspace={switchWorkspace}
         onCreateWorkspace={createWorkspace}
         onManageWorkspaces={() => { setSettingsSection("workspaces"); navigate("/settings"); }}
+        onOpenFeedback={() => openFeedback("bug")}
+        feedbackUnread={feedbackUnread}
+        onOpenMyReports={() => { setSettingsSection("reports"); navigate("/settings"); }}
         onLogout={handleLogout}
         accent={accent}
         setAccent={setAccent}
@@ -1572,13 +1602,7 @@ function App() {
         </button>
       </div>
 
-      <div className="toast-container">
-        {toasts.map(t => (
-          <div key={t.id} className={`toast ${t.type}`}>
-            {t.type === "ok" ? "✓" : "✕"} {t.message}
-          </div>
-        ))}
-      </div>
+      {overlays()}
     </div>
   );
 }
