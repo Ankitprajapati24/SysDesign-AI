@@ -3,6 +3,7 @@ import { API_BASE } from "./config";
 import { copyToClipboard } from "./utils/clipboard";
 import { exportDocument, FORMATS } from "./utils/exportDocument";
 import GenerateOptions, { DEFAULT_OPTIONS } from "./components/GenerateOptions";
+import ChatText from "./components/ChatText";
 import Auth from "./components/Auth";
 import PasswordInput from "./components/PasswordInput";
 import VerifyEmailModal from "./components/VerifyEmailModal";
@@ -59,6 +60,8 @@ function App() {
   const [dfdLevel, setDfdLevel] = useState(1);
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  // True while the assistant is answering a chat message.
+  const [chatThinking, setChatThinking] = useState(false);
   const [currentArtifacts, setCurrentArtifacts] = useState(null);
 
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
@@ -151,7 +154,7 @@ function App() {
   // Auto-scroll messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
+  }, [messages, loading, chatThinking]);
 
   // Auto-grow textarea height
   useEffect(() => {
@@ -618,6 +621,21 @@ function App() {
         { id: "no-artifacts", role: "assistant", text: "No artifacts have been generated for this project yet." }
       ]);
     }
+    loadChatHistory(proj.id);
+  };
+
+  // The saved conversation for a project (questions, answers, changes).
+  const loadChatHistory = async (projectId) => {
+    try {
+      const res = await apiFetch(`${API_BASE}/api/projects/${projectId}/chat`);
+      if (!res.ok) return;
+      const rows = await res.json();
+      if (!rows.length) return;
+      setMessages(prev => [
+        ...prev,
+        ...rows.map((m, i) => ({ id: `hist-${projectId}-${i}`, role: m.role, text: m.content, intent: m.intent })),
+      ]);
+    } catch { }
   };
 
   const handleNewProject = () => {
@@ -731,14 +749,14 @@ function App() {
 
   // A message on an open project edits its design model instead of
   // starting a new project. Every artifact is re-rendered from the model.
-  const triggerEdit = async (instruction) => {
+  const triggerEdit = async (instruction, { showUser = true } = {}) => {
     if (!isSaved && !window.confirm(
       "You have unsaved manual edits. Applying an AI change will replace them. Continue?"
     )) {
-      setInputText(instruction);
+      if (showUser) setInputText(instruction);
       return;
     }
-    setMessages(prev => [...prev, { id: Date.now() + "-user", role: "user", text: instruction }]);
+    if (showUser) setMessages(prev => [...prev, { id: Date.now() + "-user", role: "user", text: instruction }]);
     setLoading(true);
     try {
       const res = await apiFetch(`${API_BASE}/api/projects/${currentProjectId}/edit`, {
@@ -799,16 +817,46 @@ function App() {
     }
   };
 
-  const triggerGenerate = async () => {
-    if (!inputText.trim()) return;
-    const promptText = inputText.trim();
+  // Every message goes to the chat assistant first. It answers questions
+  // directly, and only questions that ask for a change (or, before a project
+  // exists, a description of a system) start an edit or a generation.
+  const triggerGenerate = async (override) => {
+    const promptText = (typeof override === "string" ? override : inputText).trim();
+    if (!promptText || loading || chatThinking) return;
     setInputText("");
-
-    if (currentProjectId && currentArtifacts) {
-      return triggerEdit(promptText);
-    }
-
+    const inProject = !!(currentProjectId && currentArtifacts);
+    const history = inProject ? [] : messages
+      .filter(m => (m.role === "user" || m.role === "assistant") && typeof m.text === "string")
+      .slice(-6).map(m => ({ role: m.role, content: m.text.slice(0, 3000) }));
     setMessages(prev => [...prev, { id: Date.now() + "-user", role: "user", text: promptText }]);
+    setChatThinking(true);
+
+    let result;
+    try {
+      const res = await apiFetch(`${API_BASE}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: promptText, project_id: inProject ? currentProjectId : null, history }),
+      });
+      result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.detail || "The assistant could not answer");
+    } catch (err) {
+      setChatThinking(false);
+      setMessages(prev => [...prev, { id: Date.now() + "-err", role: "assistant", text: `Sorry, ${err.message}`, intent: "error" }]);
+      return;
+    }
+    setChatThinking(false);
+    setMessages(prev => [...prev, {
+      id: Date.now() + "-chat", role: "assistant", text: result.reply,
+      suggestions: result.suggestions || [], intent: result.intent,
+    }]);
+    loadUsage();
+    if (result.intent === "change" && inProject) return triggerEdit(result.change_request, { showUser: false });
+    if (result.intent === "generate" && !inProject) return runGeneration(result.change_request || promptText);
+  };
+
+  // Generate a new project from a system description.
+  const runGeneration = async (promptText) => {
     setLoading(true);
 
     try {
@@ -1110,6 +1158,9 @@ function App() {
     );
   }
 
+  // Follow-up suggestions are shown only under the latest assistant reply.
+  const lastAssistantId = [...messages].reverse().find(m => m.role === "assistant")?.id;
+
   return (
     <div className={`dashboard-container ${isSidebarCollapsed ? 'sidebar-collapsed-active' : ''} ${chatSide === 'right' ? 'chat-right' : ''}`} ref={containerRef}>
       {/* Mobile Drawer Overlay Backdrop */}
@@ -1294,19 +1345,29 @@ function App() {
             </div>
           ) : (
             messages.map((m) => (
-              <div key={m.id} className={`msg ${m.role}`}>
+              <div key={m.id} className={`msg ${m.role} ${m.intent ? `intent-${m.intent}` : ""}`}>
                 <div className="msg-avatar">
                   {m.role === "user" ? (user?.email ? user.email[0].toUpperCase() : "U") : "✦"}
                 </div>
                 <div className="msg-bubble">
-                  <div>
-                    {m.text.split("\n").map((line, i) => (
-                      <span key={i}>
-                        {line}
-                        {i < m.text.split("\n").length - 1 && <br />}
-                      </span>
-                    ))}
-                  </div>
+                  {m.role === "assistant" ? <ChatText text={m.text} /> : (
+                    <div>
+                      {m.text.split("\n").map((line, i) => (
+                        <span key={i}>
+                          {line}
+                          {i < m.text.split("\n").length - 1 && <br />}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {m.suggestions?.length > 0 && m.id === lastAssistantId && (
+                    <div className="chat-suggestions">
+                      {m.suggestions.map((s, i) => (
+                        <button key={i} className="chat-suggestion" disabled={loading || chatThinking}
+                          onClick={() => triggerGenerate(s)}>{s}</button>
+                      ))}
+                    </div>
+                  )}
                   {m.withChips && currentArtifacts && (
                     <div className="artifact-chips">
                       {[
@@ -1329,6 +1390,14 @@ function App() {
               </div>
             ))
           )}
+          {chatThinking && (
+            <div className="msg assistant">
+              <div className="msg-avatar">✦</div>
+              <div className="msg-bubble chat-typing" aria-label="The assistant is typing">
+                <span></span><span></span><span></span>
+              </div>
+            </div>
+          )}
           <div ref={messagesEndRef} />
         </div>
 
@@ -1340,7 +1409,7 @@ function App() {
             <textarea
               ref={textareaRef}
               className="chat-textarea"
-              placeholder={currentProjectId ? "Ask for modifications or details..." : "Describe your project or choose a suggestion..."}
+              placeholder={currentProjectId ? "Ask about your design, or request a change…" : "Describe the system you want to design, or ask a design question…"}
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               onKeyDown={(e) => {
@@ -1352,7 +1421,7 @@ function App() {
               rows={1}
               disabled={loading}
             />
-            <button className="send-btn" onClick={triggerGenerate} disabled={loading || !inputText.trim()}>
+            <button className="send-btn" onClick={triggerGenerate} disabled={loading || chatThinking || !inputText.trim()}>
               <svg viewBox="0 0 24 24">
                 <line x1="22" y1="2" x2="11" y2="13" />
                 <polygon points="22 2 15 22 11 13 2 9 22 2" />

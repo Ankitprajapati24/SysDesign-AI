@@ -2838,3 +2838,28 @@ body.dark .donts-card .guideline-card-header {
   background: var(--accent-light); border-radius: 999px; padding: 3px 10px; margin: -4px 0 12px;
 }
 .srs-story { font-weight: 600; }
+
+/* ── Interactive chat ───────────────────────────────────── */
+.chat-text p { margin: 0 0 6px; }
+.chat-text p:last-child { margin-bottom: 0; }
+.chat-text ul { margin: 4px 0 6px; padding-left: 18px; }
+.chat-text li { margin-bottom: 3px; }
+.chat-code { font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; background: var(--border); border-radius: 4px; padding: 1px 5px; }
+.chat-suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.chat-suggestion {
+  background: var(--accent-light); border: 1px solid var(--accent); color: var(--text);
+  border-radius: 999px; padding: 5px 11px; font-size: 12.5px; cursor: pointer; text-align: left;
+}
+.chat-suggestion:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.chat-suggestion:disabled { opacity: 0.5; cursor: default; }
+.msg.intent-off_topic .msg-bubble, .msg.intent-unclear .msg-bubble { border-left: 3px solid #d29922; }
+.msg.intent-error .msg-bubble { border-left: 3px solid #f85149; }
+.chat-typing { display: inline-flex; gap: 5px; align-items: center; padding: 12px 14px !important; }
+.chat-typing span {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--text-sec);
+  animation: chat-dot 1.2s infinite ease-in-out;
+}
+.chat-typing span:nth-child(2) { animation-delay: 0.15s; }
+.chat-typing span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes chat-dot { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .chat-typing span { animation: none; opacity: 0.6; } }

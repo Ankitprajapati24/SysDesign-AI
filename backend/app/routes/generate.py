@@ -10,7 +10,7 @@ from backend.app.core import rate_limit
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.core.dependencies import get_current_user
-from backend.app.db_models.project import ProjectVersion
+from backend.app.db_models.project import ChatMessage, ProjectVersion
 from backend.app.db_models.user import User
 from backend.app.schemas.generate import EditInput, ProjectInput
 from backend.app.services import design_pipeline as pipeline
@@ -135,6 +135,9 @@ def edit_project(
 
     limits.record_ai(db, current_user, "edit")
     summary_lines = result.summary or changes or ["No changes"]
+    # Keep the conversation: the change result is part of the project's chat.
+    db.add(ChatMessage(project_id=project.id, role="assistant", intent="edit_result",
+                       content="\n".join(summary_lines)[:4000]))
     try:
         version = pipeline.save_snapshot(db, project, result.artifacts, "\n".join(
             [f"Request: {body.instruction[:300]}"] + summary_lines
