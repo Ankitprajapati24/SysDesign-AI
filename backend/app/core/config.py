@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     MAX_PROJECTS_USER: int = 20
     MAX_PROJECTS_UNVERIFIED: int = 3
     MAX_WORKSPACES: int = 10
+    # Approximate location (country/city) of feedback reports from the IP,
+    # looked up with ipapi.co. Disclose this in the privacy policy.
+    GEOIP_LOOKUP: bool = True
     # Reject made-up or temporary email domains at signup (DNS lookup).
     EMAIL_DOMAIN_CHECK: bool = True
     # Password reset email (Brevo transactional API; Render's free plan blocks SMTP).

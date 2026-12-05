@@ -25,6 +25,9 @@ export default function Sidebar({
   onSwitchWorkspace,
   onCreateWorkspace,
   onManageWorkspaces,
+  onOpenFeedback,
+  feedbackUnread = 0,
+  onOpenMyReports,
   onLogout,
   accent,
   setAccent,
@@ -196,6 +199,15 @@ export default function Sidebar({
 
       {/* Bottom settings */}
       <div className="sidebar-bottom">
+        <div className="sidebar-feedback-row">
+          <button className="sidebar-feedback-btn" onClick={onOpenFeedback}>💬 Send feedback</button>
+          {feedbackUnread > 0 && (
+            <button className="sidebar-reports-badge" onClick={onOpenMyReports}
+              title="New replies to your reports">
+              {feedbackUnread} new {feedbackUnread === 1 ? 'reply' : 'replies'}
+            </button>
+          )}
+        </div>
 
         {/* User info + logout */}
         <div className="sidebar-user">

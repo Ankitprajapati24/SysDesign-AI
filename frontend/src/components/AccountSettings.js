@@ -29,6 +29,7 @@ const SECTIONS = [
   { id: 'profile', label: 'Profile' },
   { id: 'workspaces', label: 'Workspaces' },
   { id: 'security', label: 'Security' },
+  { id: 'reports', label: 'My reports' },
   { id: 'preferences', label: 'Preferences' },
 ];
 
@@ -58,6 +59,7 @@ export default function AccountSettings({
   user, colorMode, setColorMode, accent, setAccent, chatSide, setChatSide,
   defaultTab, setDefaultTab, onResetPanelWidth, onBack, onOpenProject, onVerifyEmail,
   onUserChange, onNewTokens, onToast, workspaces = [], initialSection = 'profile', onWorkspacesChanged,
+  onOpenFeedback, onReportsSeen,
 }) {
   const [section, setSection] = useState(initialSection);
   useEffect(() => { setSection(initialSection); }, [initialSection]);
@@ -90,6 +92,9 @@ export default function AccountSettings({
           {section === 'workspaces' && (
             <WorkspacesSection workspaces={workspaces} isGuest={isGuest}
               onChanged={onWorkspacesChanged} onToast={onToast} />
+          )}
+          {section === 'reports' && (
+            <MyReportsSection onOpenFeedback={onOpenFeedback} onSeen={onReportsSeen} onToast={onToast} />
           )}
           {section === 'security' && (
             <SecuritySection isGuest={isGuest} onNewTokens={onNewTokens} onToast={onToast} />
@@ -473,5 +478,123 @@ function WorkspacesSection({ workspaces, isGuest, onChanged, onToast }) {
         )}
       </section>
     </>
+  );
+}
+
+// The server stores UTC without a "Z"; add it so the browser shows local time.
+function utc(d) {
+  return new Date(typeof d === 'string' && !/[zZ]|[+-]\d\d:\d\d$/.test(d) ? `${d}Z` : d);
+}
+
+const STATUS_LABEL = { new: 'Received', in_progress: 'In progress', fixed: 'Fixed', closed: 'Closed' };
+const KIND_LABEL = { bug: '🐞 Bug', idea: '💡 Idea', question: '❓ Question', praise: '👍 Praise', error: '⚠️ Error' };
+
+function MyReportsSection({ onOpenFeedback, onSeen, onToast }) {
+  const [reports, setReports] = useState(null);
+
+  const load = async () => {
+    try {
+      const res = await apiFetch(`${API_BASE}/api/feedback/mine`);
+      setReports(res.ok ? await res.json() : []);
+      if (res.ok && onSeen) onSeen(); // opening the list marks replies as read
+    } catch {
+      setReports([]);
+    }
+  };
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <>
+      <section className="settings-card">
+        <div className="reports-head">
+          <div>
+            <h2>My reports</h2>
+            <p className="settings-help">Problems and ideas you sent. We reply here and by email, and tell you when something is fixed.</p>
+          </div>
+          <button className="settings-primary-btn" onClick={onOpenFeedback}>Send feedback</button>
+        </div>
+      </section>
+      {reports === null ? (
+        <p className="settings-help">Loading…</p>
+      ) : reports.length === 0 ? (
+        <section className="settings-card"><p className="settings-help">You haven't sent any reports yet.</p></section>
+      ) : (
+        reports.map((r) => <ReportCard key={r.id} report={r} onChanged={load} onToast={onToast} />)
+      )}
+    </>
+  );
+}
+
+function ReportCard({ report, onChanged, onToast }) {
+  const [reply, setReply] = useState('');
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+  const fixed = report.status === 'fixed' || report.status === 'closed';
+
+  const post = async (path, body, okMsg) => {
+    setBusy(true);
+    try {
+      const res = await apiFetch(`${API_BASE}/api/feedback/${report.id}/${path}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'Something went wrong');
+      onToast(okMsg, 'ok');
+      setReply('');
+      setComment('');
+      onChanged();
+    } catch (err) {
+      onToast(err.message, 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className={`settings-card report-card ${report.has_unread_reply ? 'unread' : ''}`}>
+      <div className="report-meta">
+        <span>{KIND_LABEL[report.kind] || report.kind}</span>
+        <span className={`badge status-${report.status}`}>{STATUS_LABEL[report.status] || report.status}</span>
+        <span className="settings-help">#{report.id} · {utc(report.created_at).toLocaleDateString()}</span>
+        {report.has_unread_reply && <span className="badge badge-new">New</span>}
+      </div>
+      <p className="report-message">{report.message}</p>
+
+      {report.messages.length > 0 && (
+        <div className="report-thread">
+          {report.messages.map((m, i) => (
+            <div key={i} className={`report-msg ${m.author}`}>
+              <div className="report-msg-who">{m.author === 'admin' ? 'ArcFlow team' : 'You'} · {utc(m.created_at).toLocaleString()}</div>
+              <div className="report-msg-body">{m.body}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {fixed && (
+        <div className="report-rate">
+          {report.rating ? (
+            <span className="settings-help">You rated this fix {report.rating === 'up' ? '👍' : '👎'}. Thank you!</span>
+          ) : (
+            <>
+              <div className="report-rate-q">Is it fixed for you?</div>
+              <input className="auth-custom-input" placeholder="Optional comment" value={comment} maxLength={2000}
+                onChange={(e) => setComment(e.target.value)} disabled={busy} aria-label="Comment on the fix" />
+              <div className="report-rate-btns">
+                <button className="settings-secondary-btn" disabled={busy}
+                  onClick={() => post('rate', { rating: 'up', comment }, 'Thanks for the feedback!')}>👍 Yes, it works</button>
+                <button className="settings-secondary-btn" disabled={busy}
+                  onClick={() => post('rate', { rating: 'down', comment }, "Thanks, we'll look again")}>👎 Still broken</button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      <form className="settings-row-form report-reply" onSubmit={(e) => { e.preventDefault(); if (reply.trim()) post('reply', { body: reply }, 'Reply sent'); }}>
+        <input className="auth-custom-input" placeholder="Add a reply…" value={reply} maxLength={5000}
+          onChange={(e) => setReply(e.target.value)} disabled={busy} aria-label="Reply" />
+        <button type="submit" className="settings-secondary-btn" disabled={busy || !reply.trim()}>Reply</button>
+      </form>
+    </section>
   );
 }

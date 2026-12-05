@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
 import { API_BASE } from '../config';
 import { apiFetch } from '../utils/api';
+import AdminFeedback from './AdminFeedback';
 
 export default function AdminPanel({ token, onCloseAdmin, onToast }) {
+  const [tab, setTab] = useState('overview'); // overview | feedback
   const [stats, setStats] = useState(null);
   const [users, setUsers] = useState([]);
   const [projects, setProjects] = useState([]);
@@ -190,7 +192,16 @@ export default function AdminPanel({ token, onCloseAdmin, onToast }) {
         </div>
       </div>
 
-      {loading && !stats ? (
+      <div className="settings-segment admin-tabs" role="tablist" aria-label="Admin sections">
+        <button role="tab" aria-selected={tab === 'overview'} className={tab === 'overview' ? 'active' : ''}
+          onClick={() => setTab('overview')}>Overview</button>
+        <button role="tab" aria-selected={tab === 'feedback'} className={tab === 'feedback' ? 'active' : ''}
+          onClick={() => setTab('feedback')}>Feedback &amp; errors</button>
+      </div>
+
+      {tab === 'feedback' ? (
+        <AdminFeedback onToast={onToast} />
+      ) : loading && !stats ? (
         <div style={{ display: 'flex', gap: '8px', color: 'var(--text-sec)', fontSize: '13px', padding: '20px 0' }}>
           <span className="spin"></span> Loading administration data...
         </div>

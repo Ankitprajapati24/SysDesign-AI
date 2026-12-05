@@ -40,6 +40,11 @@ from backend.app.routes.admin import router as admin_router
 from backend.app.routes.sharing import router as sharing_router
 from backend.app.routes.account import router as account_router
 from backend.app.routes.workspaces import router as workspaces_router
+from backend.app.routes.feedback import router as feedback_router
+from backend.app.services.feedback_service import record_server_error
+from backend.app.core import rate_limit
+from jose import jwt as jose_jwt
+from starlette.concurrency import run_in_threadpool
 
 load_dotenv()
 genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
@@ -48,6 +53,18 @@ app = FastAPI(title="DesignDoc API")
 
 # Create database tables on startup if they don't exist
 Base.metadata.create_all(bind=engine)
+
+def _user_id_from(request: Request):
+    """Best-effort user id from the access token (no DB access; never raises)."""
+    try:
+        auth = request.headers.get("authorization", "")
+        if auth.lower().startswith("bearer "):
+            payload = jose_jwt.decode(auth[7:], settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+            return int(payload.get("sub"))
+    except Exception:
+        pass
+    return None
+
 
 # Request Logging Middleware
 @app.middleware("http")
@@ -62,9 +79,16 @@ async def log_requests(request: Request, call_next):
         return response
     except Exception as e:
         process_time = (time.time() - start_time) * 1000
+        details = traceback.format_exc()
         logger.error(
             f"Unhandled exception during {request.method} {request.url.path} after {process_time:.2f}ms:\n"
-            f"{traceback.format_exc()}"
+            f"{details}"
+        )
+        # Server crash → automatic report in the admin Feedback inbox.
+        # Only the path is kept (never the body or query: they can hold secrets).
+        await run_in_threadpool(
+            record_server_error, request.method, request.url.path, f"{type(e).__name__}: {e}", details,
+            rate_limit.client_ip(request), request.headers.get("user-agent", ""), _user_id_from(request),
         )
         return JSONResponse(
             status_code=500,
@@ -99,6 +123,7 @@ app.include_router(admin_router, prefix="/api/admin", tags=["Admin"])
 app.include_router(sharing_router, prefix="/api", tags=["Sharing"])
 app.include_router(account_router, prefix="/api/account", tags=["Account"])
 app.include_router(workspaces_router, prefix="/api/workspaces", tags=["Workspaces"])
+app.include_router(feedback_router, prefix="/api/feedback", tags=["Feedback"])
 
 @app.exception_handler(HTTPException)
 async def admin_http_exception_handler(request: Request, exc: HTTPException):

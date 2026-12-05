@@ -3,5 +3,6 @@ from backend.app.db_models.user import User, RefreshToken, PasswordResetToken, U
 from backend.app.db_models.project import Project, GeneratedArtifact, ProjectVersion
 from backend.app.db_models.shared_link import SharedLink
 from backend.app.db_models.workspace import Workspace, WorkspaceProject
+from backend.app.db_models.feedback import FeedbackReport, FeedbackMessage
 
-__all__ = ["Base", "User", "RefreshToken", "PasswordResetToken", "UsageEvent", "EmailVerification", "UserSettings", "Project", "GeneratedArtifact", "ProjectVersion", "SharedLink", "Workspace", "WorkspaceProject"]
+__all__ = ["Base", "User", "RefreshToken", "PasswordResetToken", "UsageEvent", "EmailVerification", "UserSettings", "Project", "GeneratedArtifact", "ProjectVersion", "SharedLink", "Workspace", "WorkspaceProject", "FeedbackReport", "FeedbackMessage"]
