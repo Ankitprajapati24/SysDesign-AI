@@ -2,13 +2,6 @@ import { useState } from 'react';
 import Logo from './Logo';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
 
-const ACCENTS = [
-  { name: 'blue', color: '#2f81f7', label: 'Blue' },
-  { name: 'green', color: '#3fb950', label: 'Green' },
-  { name: 'purple', color: '#8b5cf6', label: 'Purple' },
-  { name: 'orange', color: '#f0883e', label: 'Orange' },
-  { name: 'pink', color: '#e879f9', label: 'Pink' },
-];
 
 export default function Sidebar({
   user,
@@ -29,8 +22,6 @@ export default function Sidebar({
   feedbackUnread = 0,
   onOpenMyReports,
   onLogout,
-  accent,
-  setAccent,
   colorMode,
   setColorMode,
   mobileOpen,

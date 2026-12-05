@@ -69,18 +69,18 @@ function App() {
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
 
-  // Color mode (dark/light) and accent color
+  // Dark/light mode: the header toggle, remembered in this browser only.
+  // The brand colour is fixed for everyone (App.css, "Brand colour").
   const [colorMode, setColorMode] = useState(() => localStorage.getItem("color-mode") || "dark");
-  // New key: the old "accent-color" value was never a real choice (all accents were orange).
-  const [accent, setAccent] = useState(() => localStorage.getItem("accent") || "orange");
-  // Layout preferences (synced to the account, cached in this browser).
-  const [chatSide, setChatSide] = useState(() => localStorage.getItem("chat-side") || "left");
-  const [defaultTab, setDefaultTab] = useState(() => localStorage.getItem("default-tab") || "srs");
+  // Layout preferences: saved to each user's own account (never shared
+  // between accounts); reset to the defaults on sign-out.
+  const [chatSide, setChatSide] = useState("left");
+  const [defaultTab, setDefaultTab] = useState("srs");
   const chatSideRef = useRef(chatSide);
   const defaultTabRef = useRef(defaultTab);
   const panelRef = useRef(null);
-  // Becomes true once the account's saved preferences are applied, so the
-  // browser's cached values never overwrite the account's.
+  // True once this account's saved preferences are applied; only then are
+  // changes saved, so one account's choices never end up in another's.
   const prefsLoaded = useRef(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -118,33 +118,29 @@ function App() {
     window.addEventListener("mouseup", onUp);
   }, []);
 
-  // Sync color mode and accent to document body
+  // Dark/light mode on the page body (brand colour is fixed in CSS).
   useEffect(() => {
     localStorage.setItem("color-mode", colorMode);
-    localStorage.setItem("accent", accent);
-    localStorage.setItem("chat-side", chatSide);
-    localStorage.setItem("default-tab", defaultTab);
+    document.body.className = colorMode === "dark" ? "dark" : "";
+  }, [colorMode]);
+
+  useEffect(() => {
     chatSideRef.current = chatSide;
     defaultTabRef.current = defaultTab;
-    const classes = [];
-    if (colorMode === "dark") classes.push("dark");
-    classes.push(`accent-${accent}`);
-    document.body.className = classes.join(" ");
-  }, [colorMode, accent, chatSide, defaultTab]);
+  }, [chatSide, defaultTab]);
 
-  // Synced user preferences: save changes to the account (debounced), so
-  // they follow the user to any device.
+  // Save layout preferences to the signed-in user's own account (debounced).
   useEffect(() => {
     if (!prefsLoaded.current || !userRef.current) return undefined;
     const t = setTimeout(() => {
       apiFetch(`${API_BASE}/api/account/preferences`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ theme: colorMode, accent, chat_side: chatSide, default_tab: defaultTab }),
+        body: JSON.stringify({ chat_side: chatSide, default_tab: defaultTab }),
       }).catch(() => { });
     }, 600);
     return () => clearTimeout(t);
-  }, [colorMode, accent, chatSide, defaultTab]);
+  }, [chatSide, defaultTab]);
 
   // Auto-scroll messages
   useEffect(() => {
@@ -229,6 +225,8 @@ function App() {
     setUsage(null);
     setVerifyModal(null);
     prefsLoaded.current = false;
+    setChatSide("left");      // the next account starts from the defaults,
+    setDefaultTab("srs");     // never from the previous user's choices
     workspaceRef.current = null;
     setWorkspaces([]);
     setCurrentWorkspaceId(null);
@@ -424,12 +422,11 @@ function App() {
       const res = await apiFetch(`${API_BASE}/api/account`);
       if (!res.ok) return;
       const acc = await res.json();
-      // null = nothing saved yet: keep this browser's choices; they get saved next.
+      // This account's own choices, or the defaults if it never saved any.
       const p = acc.preferences || {};
-      if (p.theme) setColorMode(p.theme);
-      if (p.accent) setAccent(p.accent);
-      if (p.chat_side) setChatSide(p.chat_side);
-      if (p.default_tab) setDefaultTab(p.default_tab);
+      prefsLoaded.current = false;
+      setChatSide(p.chat_side || "left");
+      setDefaultTab(p.default_tab || "srs");
       setUser(prev => {
         const merged = prev ? { ...prev, display_name: acc.display_name, email_verified: acc.email_verified } : prev;
         userRef.current = merged;
@@ -1047,8 +1044,6 @@ function App() {
       <>
         <AccountSettings
           user={user}
-          colorMode={colorMode} setColorMode={setColorMode}
-          accent={accent} setAccent={setAccent}
           chatSide={chatSide} setChatSide={setChatSide}
           defaultTab={defaultTab} setDefaultTab={setDefaultTab}
           onResetPanelWidth={() => { localStorage.removeItem("panel-width"); setPanelWidth(480); }}
@@ -1120,8 +1115,6 @@ function App() {
         feedbackUnread={feedbackUnread}
         onOpenMyReports={() => { setSettingsSection("reports"); navigate("/settings"); }}
         onLogout={handleLogout}
-        accent={accent}
-        setAccent={setAccent}
         colorMode={colorMode}
         setColorMode={setColorMode}
         mobileOpen={mobileSidebarOpen}

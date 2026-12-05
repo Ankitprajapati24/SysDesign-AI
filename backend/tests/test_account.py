@@ -47,15 +47,20 @@ def test_display_name_is_cleaned_and_shown_in_me():
 
 def test_preferences_partial_update_and_validation():
     _, t = _signup()
-    r = client.patch("/api/account/preferences", json={"theme": "light", "accent": "green"}, headers=_h(t))
-    assert r.status_code == 200 and r.json()["theme"] == "light"
-    r = client.patch("/api/account/preferences", json={"chat_side": "right", "default_tab": "erd"}, headers=_h(t))
-    assert r.json() == {"theme": "light", "accent": "green", "chat_side": "right", "default_tab": "erd"}
+    r = client.patch("/api/account/preferences", json={"chat_side": "right"}, headers=_h(t))
+    assert r.status_code == 200 and r.json() == {"chat_side": "right", "default_tab": "srs"}
+    r = client.patch("/api/account/preferences", json={"default_tab": "erd"}, headers=_h(t))
+    assert r.json() == {"chat_side": "right", "default_tab": "erd"}
     # first save fills in defaults for fields never sent
     _, t2 = _signup()
-    r = client.patch("/api/account/preferences", json={"accent": "pink"}, headers=_h(t2))
-    assert r.json() == {"theme": "dark", "accent": "pink", "chat_side": "left", "default_tab": "srs"}
-    assert client.patch("/api/account/preferences", json={"accent": "rainbow"}, headers=_h(t)).status_code == 422
+    r = client.patch("/api/account/preferences", json={"default_tab": "sql"}, headers=_h(t2))
+    assert r.json() == {"chat_side": "left", "default_tab": "sql"}
+    # one account's choices never appear in another's
+    assert client.get("/api/account", headers=_h(t)).json()["preferences"]["default_tab"] == "erd"
+    assert client.patch("/api/account/preferences", json={"chat_side": "top"}, headers=_h(t)).status_code == 422
+    # theme / brand colour are not user settings: ignored, never stored
+    r = client.patch("/api/account/preferences", json={"theme": "light", "accent": "green"}, headers=_h(t))
+    assert r.status_code == 200 and "accent" not in r.json() and "theme" not in r.json()
     assert client.get("/api/account", headers=_h(t)).json()["preferences"]["default_tab"] == "erd"
 
 
