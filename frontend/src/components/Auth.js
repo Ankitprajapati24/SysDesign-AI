@@ -11,8 +11,13 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
   const [guestNameInput, setGuestNameInput] = useState('');
   const [notice, setNotice] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  // Forgot password is three steps: email -> code -> new password.
+  // The server only accepts a new password with the token from a verified code.
+  const [step, setStep] = useState('email');
   const [code, setCode] = useState('');
-  const [resetDone, setResetDone] = useState(false);
+  const [resetToken, setResetToken] = useState('');
+  const [resendIn, setResendIn] = useState(0);
+  const [notRegistered, setNotRegistered] = useState(false);
 
   // The URL decides the mode (/login, /signup, /forgot-password, ...).
   useEffect(() => {
@@ -21,9 +26,18 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
     setNotice('');
     setPassword('');
     setConfirmPassword('');
+    setStep('email');
     setCode('');
-    setResetDone(false);
+    setResetToken('');
+    setNotRegistered(false);
   }, [initialMode]);
+
+  // Resend countdown.
+  useEffect(() => {
+    if (resendIn <= 0) return undefined;
+    const t = setTimeout(() => setResendIn((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
 
   const switchMode = (next) => {
     setError('');
@@ -32,39 +46,70 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
     else onModeChange(next);
   };
 
-  const handleForgot = async (e) => {
-    e.preventDefault();
+  const postJson = async (path, body, fallback) => {
+    const res = await fetch(`${API_BASE}/api/auth/${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(formatError(data, fallback));
+      err.status = res.status;
+      err.retryAfter = Number(res.headers.get('Retry-After')) || 0;
+      throw err;
+    }
+    return data;
+  };
+
+  const sendCode = async (e) => {
+    if (e) e.preventDefault();
     if (!email) {
       setError('Please enter your email');
       return;
     }
     setError('');
+    setNotRegistered(false);
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/auth/forgot-password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(formatError(data, 'Could not send the code'));
+      const data = await postJson('forgot-password', { email }, 'Could not send the code');
       setNotice(data.message);
       setCode('');
-      setMode('reset'); // step 2 on the same page: code + new password
+      setResendIn(data.resend_after || 60);
+      setStep('code');
     } catch (err) {
+      setNotRegistered(err.status === 404);
+      if (err.status === 429 && err.retryAfter) setResendIn(err.retryAfter);
       setError(err.message || 'Server connection error');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleReset = async (e) => {
+  const verifyCode = async (e) => {
     e.preventDefault();
     const digits = code.replace(/\D/g, '');
     if (digits.length !== 6) {
       setError('Enter the 6-digit code from the email');
       return;
     }
+    setError('');
+    setLoading(true);
+    try {
+      const data = await postJson('verify-reset-code', { email, code: digits }, 'Could not check the code');
+      setResetToken(data.reset_token);
+      setNotice('');
+      setStep('password');
+    } catch (err) {
+      setError(err.message || 'Server connection error');
+      setCode('');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const savePassword = async (e) => {
+    e.preventDefault();
     if (password.length < 8) {
       setError('Password must be at least 8 characters');
       return;
@@ -76,23 +121,25 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
     setError('');
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/auth/reset-password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, code: digits, password }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(formatError(data, 'Could not reset the password'));
+      const data = await postJson('reset-password', { reset_token: resetToken, password }, 'Could not reset the password');
       setNotice(data.message);
-      setResetDone(true);
-      setCode('');
+      setResetToken('');
       setPassword('');
       setConfirmPassword('');
+      setStep('done');
     } catch (err) {
       setError(err.message || 'Server connection error');
     } finally {
       setLoading(false);
     }
+  };
+
+  const restartReset = () => {
+    setStep('email');
+    setCode('');
+    setResetToken('');
+    setError('');
+    setNotice('');
   };
 
   const handleSubmit = async (e) => {
@@ -304,51 +351,83 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
           <div style={{ marginBottom: '20px', textAlign: 'center' }}>
             <h2 style={{ fontSize: '18px', fontWeight: '700', color: 'var(--text-main, #c9d1d9)', margin: '0 0 6px 0' }}>
               {{ guest: 'Continue as Guest', login: 'Welcome Back', register: 'Get Started Free',
-                 forgot: 'Forgot your password?', reset: 'Choose a new password' }[mode]}
+                 forgot: { email: 'Forgot your password?', code: 'Check your email',
+                           password: 'Choose a new password', done: 'Password changed' }[step] }[mode]}
             </h2>
             <p style={{ fontSize: '13px', color: 'var(--text-sec, #8b949e)', margin: 0 }}>
               {{
                 guest: 'Enter your name to start using ArchFlow instantly. No password required.',
                 login: 'Sign in to access your saved architecture designs',
                 register: 'Register in seconds to start building software specs',
-                forgot: "Enter your account email and we'll send you a 6-digit code.",
-                reset: 'Enter the code from the email and choose a new password.',
+                forgot: {
+                  email: "Enter your account email and we'll send you a 6-digit code.",
+                  code: 'Enter the 6-digit code we sent you.',
+                  password: 'Code verified. Enter your new password.',
+                  done: 'You can now sign in with your new password.',
+                }[step],
               }[mode]}
             </p>
           </div>
 
-          {(mode === 'forgot' || mode === 'reset') ? (
+          {mode === 'forgot' ? (
             <>
-              {resetDone ? (
+              {step === 'done' ? (
                 <div className="auth-notice-msg" role="status">{notice}</div>
-              ) : mode === 'forgot' ? (
-                <form onSubmit={handleForgot} noValidate className="auth-form-el">
+              ) : step === 'email' ? (
+                <form onSubmit={sendCode} noValidate className="auth-form-el">
                   <div className="auth-input-group">
                     <label className="auth-input-label" htmlFor="auth-forgot-email">Email</label>
                     <input id="auth-forgot-email" type="email" placeholder="you@example.com"
-                      className="auth-custom-input" value={email} onChange={(e) => setEmail(e.target.value)}
+                      className="auth-custom-input" value={email}
+                      onChange={(e) => { setEmail(e.target.value); setNotRegistered(false); }}
                       disabled={loading} autoComplete="email" autoFocus required />
                   </div>
-                  {error && <div className="auth-error-msg" role="alert">{error}</div>}
-                  <button type="submit" className="auth-submit-pill-btn" disabled={loading}>
-                    {loading ? 'Sending...' : 'Send code →'}
+                  {error && (
+                    <div className="auth-error-msg" role="alert">
+                      {error}
+                      {notRegistered && (
+                        <> <button type="button" className="auth-switch-link-btn" onClick={() => switchMode('register')}>
+                          Create an account
+                        </button></>
+                      )}
+                    </div>
+                  )}
+                  <button type="submit" className="auth-submit-pill-btn" disabled={loading || resendIn > 0}>
+                    {loading ? 'Sending...' : resendIn > 0 ? `Send code (${resendIn}s)` : 'Send code →'}
                   </button>
                 </form>
-              ) : (
-                <form onSubmit={handleReset} noValidate className="auth-form-el">
+              ) : step === 'code' ? (
+                <form onSubmit={verifyCode} noValidate className="auth-form-el">
                   {notice && <div className="auth-notice-msg" role="status">{notice}</div>}
                   <div className="auth-input-group">
                     <label className="auth-input-label" htmlFor="auth-reset-code">6-digit code</label>
                     <input id="auth-reset-code" type="text" inputMode="numeric" placeholder="123 456"
                       className="auth-custom-input auth-code-input" value={code}
-                      onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, '').slice(0, 7))}
+                      onChange={(e) => { setCode(e.target.value.replace(/[^\d ]/g, '').slice(0, 7)); setError(''); }}
                       disabled={loading} autoComplete="one-time-code" autoFocus required />
                   </div>
+                  {error && <div className="auth-error-msg" role="alert">{error}</div>}
+                  <button type="submit" className="auth-submit-pill-btn" disabled={loading}>
+                    {loading ? 'Checking...' : 'Verify code →'}
+                  </button>
+                  <p className="auth-resend-row">
+                    Didn't get it? Check spam, or{' '}
+                    {resendIn > 0 ? (
+                      <span>resend in {resendIn}s</span>
+                    ) : (
+                      <button type="button" className="auth-switch-link-btn" disabled={loading} onClick={sendCode}>
+                        resend code
+                      </button>
+                    )}
+                  </p>
+                </form>
+              ) : (
+                <form onSubmit={savePassword} noValidate className="auth-form-el">
                   <div className="auth-input-group">
                     <label className="auth-input-label" htmlFor="auth-new-password">New password</label>
                     <input id="auth-new-password" type="password" placeholder="At least 8 characters"
                       className="auth-custom-input" value={password} onChange={(e) => setPassword(e.target.value)}
-                      disabled={loading} autoComplete="new-password" minLength={8} required />
+                      disabled={loading} autoComplete="new-password" minLength={8} autoFocus required />
                   </div>
                   <div className="auth-input-group">
                     <label className="auth-input-label" htmlFor="auth-confirm-password">Confirm new password</label>
@@ -364,19 +443,15 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
               )}
               <div className="auth-bottom-switch">
                 <p style={{ margin: '4px 0' }}>
-                  {mode === 'reset' && !resetDone && (
+                  {(step === 'code' || step === 'password') && (
                     <>
-                      <button type="button" className="auth-switch-link-btn" disabled={loading} onClick={handleForgot}>
-                        Send a new code
-                      </button>{' · '}
-                      <button type="button" className="auth-switch-link-btn"
-                        onClick={() => { setMode('forgot'); setError(''); setNotice(''); }}>
+                      <button type="button" className="auth-switch-link-btn" onClick={restartReset}>
                         Use another email
                       </button>{' · '}
                     </>
                   )}
                   <button type="button" className="auth-switch-link-btn" onClick={() => switchMode('login')}>
-                    {resetDone ? 'Sign in →' : '← Back to Sign In'}
+                    {step === 'done' ? 'Sign in →' : '← Back to Sign In'}
                   </button>
                 </p>
               </div>

@@ -52,38 +52,62 @@ def test_refresh_rotates_and_logout_revokes_via_body():
     assert client.post("/api/auth/refresh", json={"refresh_token": new["refresh_token"]}).status_code == 401
 
 
-def _reset(email, code, password="brand-new-pass"):
-    return client.post("/api/auth/reset-password", json={"email": email, "code": code, "password": password})
+def _send(email):
+    return client.post("/api/auth/forgot-password", json={"email": email})
+
+
+def _verify(email, code):
+    return client.post("/api/auth/verify-reset-code", json={"email": email, "code": code})
+
+
+def _reset(reset_token, password="brand-new-pass"):
+    return client.post("/api/auth/reset-password", json={"reset_token": reset_token, "password": password})
 
 
 def _wrong(code):
     return f"{(int(code) + 1) % 1_000_000:06d}"
 
 
-def test_forgot_and_reset_password(monkeypatch):
+@pytest.fixture
+def outbox(monkeypatch):
     sent = []
-    monkeypatch.setattr(auth_routes, "send_password_reset", lambda to, code: sent.append((to, code)))
-    email, tokens = _signup()
+    monkeypatch.setattr(auth_routes, "send_password_reset", lambda to, code: sent.append((to, code)) or True)
+    return sent
 
-    # unknown email: same answer, nothing sent
-    r = client.post("/api/auth/forgot-password", json={"email": "nobody@example.com"})
-    assert r.status_code == 200 and not sent
-    r2 = client.post("/api/auth/forgot-password", json={"email": email.upper()})
-    assert r2.json() == r.json() and len(sent) == 1
-    to, code = sent[0]
+
+def test_unregistered_email_is_told(outbox):
+    r = _send("nobody@example.com")
+    assert r.status_code == 404 and "No ArcFlow account" in r.json()["detail"] and not outbox
+    guest = client.post("/api/auth/guest?name=Tester").json()
+    me = client.get("/api/auth/me", headers=_auth(guest)).json()
+    assert _send(me["email"]).status_code == 404 and not outbox
+
+
+def test_full_otp_reset_flow(outbox):
+    email, tokens = _signup()
+    r = _send(email.upper())
+    assert r.status_code == 200 and r.json()["resend_after"] == 60
+    to, code = outbox[0]
     assert to == email and len(code) == 6 and code.isdigit()
 
-    assert _reset(email, code, "short").status_code == 422
-    assert _reset(email, "12345").status_code == 422
-    assert _reset(email, "12a456").status_code == 422
-    # wrong code or wrong email is rejected
-    assert _reset(email, _wrong(code)).status_code == 400
-    assert _reset("nobody@example.com", code).status_code == 400
-    # pasted with a space, email in another case: accepted
-    r = _reset(email.upper(), f"{code[:3]} {code[3:]}")
+    # password can't be set without a verified code
+    assert _reset("x" * 40).status_code == 400
+    assert _verify(email, "12a456").status_code == 422
+    r = _verify(email, _wrong(code))
+    assert r.status_code == 400 and r.json()["detail"] == "Incorrect code. 4 tries left."
+    # pasted with a space: accepted, gives a reset token
+    r = _verify(email, f"{code[:3]} {code[3:]}")
     assert r.status_code == 200
-    # code is single use
-    assert _reset(email, code, "another-pass1").status_code == 400
+    reset_token = r.json()["reset_token"]
+    # the code can't be used twice
+    assert _verify(email, code).status_code == 400
+    # a normal access token is not a reset token
+    assert _reset(tokens["access_token"]).status_code == 400
+
+    assert _reset(reset_token, "short").status_code == 422
+    assert _reset(reset_token).status_code == 200
+    # the reset token works once
+    assert _reset(reset_token, "another-pass1").status_code == 400
     # old password fails, new works
     assert client.post("/api/auth/login", json={"email": email, "password": "password123"}).status_code == 400
     assert client.post("/api/auth/login", json={"email": email, "password": "brand-new-pass"}).status_code == 200
@@ -92,52 +116,44 @@ def test_forgot_and_reset_password(monkeypatch):
     assert client.post("/api/auth/refresh", json={"refresh_token": tokens["refresh_token"]}).status_code == 401
 
 
-def test_newest_reset_code_replaces_older(monkeypatch):
-    sent = []
-    monkeypatch.setattr(auth_routes, "send_password_reset", lambda to, code: sent.append(code))
+def test_resend_waits_a_minute_and_replaces_the_code(outbox):
     email, _ = _signup()
-    client.post("/api/auth/forgot-password", json={"email": email})
-    client.post("/api/auth/forgot-password", json={"email": email})
-    first, second = sent
+    assert _send(email).status_code == 200
+    r = _send(email)
+    assert r.status_code == 429 and "wait a minute" in r.json()["detail"]
+    rate_limit._hits.pop(f"forgot:wait:{email}")  # pretend the minute passed
+    assert _send(email).status_code == 200
+    first, second = outbox[0][1], outbox[1][1]
     if first != second:  # 1-in-a-million chance they match
-        assert _reset(email, first).status_code == 400
-    assert _reset(email, second).status_code == 200
+        assert _verify(email, first).status_code == 400
+    assert _verify(email, second).status_code == 200
 
 
-def test_five_wrong_codes_cancel_the_code(monkeypatch):
-    sent = []
-    monkeypatch.setattr(auth_routes, "send_password_reset", lambda to, code: sent.append(code))
+def test_five_wrong_codes_cancel_the_code(outbox):
     email, tokens = _signup()
-    client.post("/api/auth/forgot-password", json={"email": email})
-    code = sent[0]
-    for _ in range(4):
-        assert "wrong" in _reset(email, _wrong(code)).json()["detail"]
-    assert "Too many" in _reset(email, _wrong(code)).json()["detail"]
+    _send(email)
+    code = outbox[0][1]
+    for left in (4, 3, 2, 1):
+        assert _verify(email, _wrong(code)).json()["detail"].startswith(f"Incorrect code. {left} tr")
+    assert "Too many" in _verify(email, _wrong(code)).json()["detail"]
     # even the right code no longer works
-    assert _reset(email, code).status_code == 400
+    assert _verify(email, code).status_code == 400
     # wrong tries don't use up the AI quota
     assert client.get("/api/auth/usage", headers=_auth(tokens)).json()["ai_used"] == 0
-    # a new code works
-    client.post("/api/auth/forgot-password", json={"email": email})
-    assert _reset(email, sent[1]).status_code == 200
 
 
-def test_expired_code_is_rejected(monkeypatch):
-    sent = []
-    monkeypatch.setattr(auth_routes, "send_password_reset", lambda to, code: sent.append(code))
+def test_expired_code_is_rejected(outbox, monkeypatch):
     monkeypatch.setattr(settings, "PASSWORD_RESET_MINUTES", -1)
     email, _ = _signup()
-    client.post("/api/auth/forgot-password", json={"email": email})
-    assert _reset(email, sent[0]).status_code == 400
+    _send(email)
+    r = _verify(email, outbox[0][1])
+    assert r.status_code == 400 and "expired" in r.json()["detail"]
 
 
-def test_guest_has_no_reset(monkeypatch):
-    sent = []
-    monkeypatch.setattr(auth_routes, "send_password_reset", lambda to, code: sent.append(code))
-    guest = client.post("/api/auth/guest?name=Tester").json()
-    me = client.get("/api/auth/me", headers=_auth(guest)).json()
-    client.post("/api/auth/forgot-password", json={"email": me["email"]})
-    assert not sent
+def test_email_failure_is_reported(monkeypatch):
+    monkeypatch.setattr(auth_routes, "send_password_reset", lambda to, code: False)
+    email, _ = _signup()
+    assert _send(email).status_code == 502
 
 
 def _fake_llm(monkeypatch):

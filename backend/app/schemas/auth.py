@@ -39,16 +39,20 @@ class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 
 
-class ResetPasswordRequest(BaseModel):
+class VerifyResetCodeRequest(BaseModel):
     email: EmailStr
     code: str = Field(min_length=6, max_length=12)
-    password: str = Field(min_length=8, max_length=72)
 
     @field_validator("code")
     @classmethod
     def digits_only(cls, v: str) -> str:
         # Accept "482913", "482 913" or "482-913" (pasted from the email).
         digits = "".join(ch for ch in v if ch.isdigit())
-        if len(digits) != 6 or len(digits) != len(v.replace(" ", "").replace("-", "")):
+        if len(digits) != 6 or len(digits) != len(v.strip().replace(" ", "").replace("-", "")):
             raise ValueError("The code has 6 digits")
         return digits
+
+
+class ResetPasswordRequest(BaseModel):
+    reset_token: str = Field(min_length=20, max_length=1000)
+    password: str = Field(min_length=8, max_length=72)
