@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     DAILY_AI_LIMIT_USER: int = 15
     MAX_PROJECTS_GUEST: int = 2
     MAX_PROJECTS_USER: int = 20
+    MAX_PROJECTS_UNVERIFIED: int = 3
+    # Reject made-up or temporary email domains at signup (DNS lookup).
+    EMAIL_DOMAIN_CHECK: bool = True
     # Password reset email (Brevo transactional API; Render's free plan blocks SMTP).
     # Without BREVO_API_KEY the reset link is only written to the server log.
     BREVO_API_KEY: Optional[str] = None

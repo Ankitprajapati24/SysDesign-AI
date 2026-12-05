@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from backend.app.core.config import settings
 from backend.app.db_models.project import Project
 from backend.app.db_models.user import UsageEvent, User
+from backend.app.services import email_verification
 
 WINDOW = timedelta(hours=24)
 AI_KINDS = ("generate", "edit")  # usage_events also holds non-AI rows (e.g. reset_fail)
@@ -20,10 +21,14 @@ def ai_limit(user: User) -> Optional[int]:
     return settings.DAILY_AI_LIMIT_GUEST if user.role == "guest" else settings.DAILY_AI_LIMIT_USER
 
 
-def project_limit(user: User) -> Optional[int]:
+def project_limit(db: Session, user: User) -> Optional[int]:
     if user.role == "admin":
         return None
-    return settings.MAX_PROJECTS_GUEST if user.role == "guest" else settings.MAX_PROJECTS_USER
+    if user.role == "guest":
+        return settings.MAX_PROJECTS_GUEST
+    if not email_verification.is_verified(db, user):
+        return settings.MAX_PROJECTS_UNVERIFIED
+    return settings.MAX_PROJECTS_USER
 
 
 def _window_events(db: Session, user: User):
@@ -44,7 +49,8 @@ def usage(db: Session, user: User) -> dict:
         "ai_limit": ai_limit(user),
         "ai_resets_at": (oldest + WINDOW).isoformat() + "Z" if oldest else None,
         "projects": projects,
-        "project_limit": project_limit(user),
+        "project_limit": project_limit(db, user),
+        "email_verified": email_verification.is_verified(db, user),
     }
 
 
@@ -70,12 +76,12 @@ def record_ai(db: Session, user: User, kind: str) -> None:
 
 
 def check_new_project(db: Session, user: User) -> None:
-    limit = project_limit(user)
+    limit = project_limit(db, user)
     if limit is None:
         return
     if db.query(Project).filter(Project.user_id == user.id).count() >= limit:
-        raise HTTPException(
-            status_code=403,
-            detail=f"You have reached the limit of {limit} projects. "
-                   f"Delete a project you no longer need to create a new one.{_guest_hint(user)}",
-        )
+        unverified = user.role == "user" and limit == settings.MAX_PROJECTS_UNVERIFIED \
+            and not email_verification.is_verified(db, user)
+        hint = (f" Verify your email to create up to {settings.MAX_PROJECTS_USER}." if unverified
+                else f" Delete a project you no longer need to create a new one.{_guest_hint(user)}")
+        raise HTTPException(status_code=403, detail=f"You have reached the limit of {limit} projects.{hint}")

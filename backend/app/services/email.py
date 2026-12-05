@@ -59,3 +59,19 @@ def send_password_reset(to: str, code: str) -> bool:
             f"It expires in {minutes} minutes and works once.\n"
             "If you did not ask for this, ignore this email. Never share this code.")
     return send_email(to, f"Your ArcFlow reset code: {spaced}", html, text)
+
+
+def send_verification_code(to: str, code: str) -> bool:
+    if not email_configured():
+        logger.warning("Email verification code for %s (email not configured): %s", to, code)
+        return True
+    spaced = f"{code[:3]} {code[3:]}"
+    html = f"""<div style="font-family:Arial,sans-serif;font-size:15px;color:#222">
+<p>Please confirm this is your email address for ArcFlow. Your code is:</p>
+<p style="font-size:30px;font-weight:700;letter-spacing:6px;font-family:'Courier New',monospace;margin:18px 0">{spaced}</p>
+<p>Enter it in ArcFlow. It expires in 10 minutes.</p>
+<p style="color:#777">If you did not create an ArcFlow account, ignore this email.</p>
+</div>"""
+    text = (f"Your ArcFlow email verification code is {spaced}.\n"
+            "It expires in 10 minutes. If you did not create an ArcFlow account, ignore this email.")
+    return send_email(to, f"Verify your email for ArcFlow: {spaced}", html, text)

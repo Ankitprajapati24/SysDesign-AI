@@ -8,3 +8,4 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_db}"
 os.environ["FRONTEND_URL"] = "http://localhost:3000"
 os.environ["BREVO_API_KEY"] = ""
 os.environ.setdefault("SECRET_KEY", "test-secret-key-not-for-production")
+os.environ["EMAIL_DOMAIN_CHECK"] = "false"  # no real DNS lookups in tests

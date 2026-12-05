@@ -7,14 +7,15 @@ from backend.app.core.dependencies import get_current_user
 from backend.app.core.config import settings
 from backend.app.core import rate_limit
 from backend.app.schemas.auth import (
-    ForgotPasswordRequest, ResetPasswordRequest, Token, VerifyResetCodeRequest, TokenRefreshRequest, UserCreate, UserLogin, UserOut,
+    ForgotPasswordRequest, ResetPasswordRequest, Token, VerifyEmailRequest, VerifyResetCodeRequest, TokenRefreshRequest, UserCreate, UserLogin, UserOut,
 )
-from backend.app.services import limits
+from backend.app.services import email_verification, limits
+from backend.app.services.email_check import check_real_email
 from backend.app.services.auth_service import (
     authenticate_user, create_guest_user, create_password_reset, find_resettable_user, verify_reset_code, create_user_tokens, refresh_user_token,
     register_user, reset_password, revoke_refresh_token,
 )
-from backend.app.services.email import send_password_reset
+from backend.app.services.email import send_password_reset, send_verification_code
 from backend.app.db_models.user import User
 from backend.app.core.security import get_password_hash
 
@@ -67,6 +68,7 @@ def register(request: Request, user_in: UserCreate, db: Session = Depends(get_db
         settings.GUEST_SIGNUP_LIMIT_PER_HOUR * 2, 3600,
         "Too many sign-ups from your network. Please try again later.",
     )
+    check_real_email(user_in.email)
     try:
         return register_user(db, user_in)
     except HTTPException:
@@ -162,8 +164,10 @@ def logout(
         )
 
 @router.get("/me", response_model=UserOut)
-def get_me(current_user: User = Depends(get_current_user)):
-    return current_user
+def get_me(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    out = UserOut.model_validate(current_user)
+    out.email_verified = email_verification.is_verified(db, current_user)
+    return out
 
 @router.post("/guest", response_model=Token)
 def login_as_guest(
@@ -209,7 +213,9 @@ def convert_guest(
             detail="Email already registered"
         )
     
+    check_real_email(convert_in.email)
     current_user.email = convert_in.email.lower()
+    email_verification.reset_on_email_change(db, current_user)
     current_user.hashed_password = get_password_hash(convert_in.password)
     current_user.role = "user"
     
@@ -271,3 +277,29 @@ def reset_password_route(request: Request, body: ResetPasswordRequest, db: Sessi
                        "Too many attempts. Please wait a few minutes and try again.")
     reset_password(db, body.reset_token, body.password)
     return {"message": "Your password has been changed. Please sign in with the new password."}
+
+
+
+@router.post("/verify-email/send")
+def send_email_verification(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Email a 6-digit code to the signed-in user's address."""
+    rate_limit.enforce(f"verify-email:wait:{current_user.id}", 1, RESEND_SECONDS,
+                       "Please wait a minute before requesting another code.")
+    rate_limit.enforce(f"verify-email:hour:{current_user.id}", 5, 3600,
+                       "Too many codes requested. Please try again in an hour.")
+    code = email_verification.create_code(db, current_user)
+    if not send_verification_code(current_user.email, code):
+        raise HTTPException(status_code=502, detail="We couldn't send the email right now. Please try again.")
+    return {"message": f"We sent a 6-digit code to {current_user.email}. It expires in 10 minutes.",
+            "resend_after": RESEND_SECONDS}
+
+
+@router.post("/verify-email/confirm")
+def confirm_email_verification(
+    request: Request, body: VerifyEmailRequest,
+    db: Session = Depends(get_db), current_user: User = Depends(get_current_user),
+):
+    rate_limit.enforce(f"verify-email:ip:{rate_limit.client_ip(request)}", 20, 900,
+                       "Too many attempts. Please wait a few minutes and try again.")
+    email_verification.confirm_code(db, current_user, body.code)
+    return {"message": "Your email is verified.", "email_verified": True}

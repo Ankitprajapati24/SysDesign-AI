@@ -3,6 +3,8 @@ import { API_BASE } from "./config";
 import { copyToClipboard } from "./utils/clipboard";
 import { exportSRSAsPDF, exportAllAsPDF } from "./utils/pdfExport";
 import Auth from "./components/Auth";
+import PasswordInput from "./components/PasswordInput";
+import VerifyEmailModal from "./components/VerifyEmailModal";
 import Sidebar from "./components/Sidebar";
 import ShareModal from "./components/ShareModal";
 import { apiFetch, onSessionEvents, renewSession, session } from "./utils/api";
@@ -31,6 +33,8 @@ function App() {
 
   const [token, setToken] = useState("");
   const [user, setUser] = useState(null);
+  // Soft email verification: null, or { justSignedUp } while the popup is open.
+  const [verifyModal, setVerifyModal] = useState(null);
 
   const [projects, setProjects] = useState([]);
   const [currentProjectId, setCurrentProjectId] = useState(null);
@@ -184,6 +188,7 @@ function App() {
     setToken("");
     setUser(null);
     setUsage(null);
+    setVerifyModal(null);
     setProjects([]);
     setCurrentProjectId(null);
     setCurrentArtifacts(null);
@@ -257,8 +262,10 @@ function App() {
     }
   };
 
-  const handleAuthSuccess = (accessToken, loggedInUser, refreshToken = "", { goTo = "/app" } = {}) => {
+  const handleAuthSuccess = (accessToken, loggedInUser, refreshToken = "", { goTo = "/app", justSignedUp = false } = {}) => {
     session.save(accessToken, refreshToken);
+    // Signing up never asks for a code; the popup suggests verifying, and "Later" is fine.
+    if (justSignedUp && !loggedInUser?.email_verified) setVerifyModal({ justSignedUp: true });
     userRef.current = loggedInUser;
     setToken(accessToken);
     setUser(loggedInUser);
@@ -266,6 +273,15 @@ function App() {
     loadUsage();
     // After login from /login or /signup, open the workspace; on page load keep the URL.
     navigate(AUTH_PATHS[goTo] || goTo === "/" ? "/app" : goTo, { replace: true });
+  };
+
+  const handleEmailVerified = () => {
+    setUser(prev => {
+      const verified = { ...prev, email_verified: true };
+      userRef.current = verified;
+      return verified;
+    });
+    loadUsage();
   };
 
   const loadUsage = async () => {
@@ -338,12 +354,13 @@ function App() {
       if (res.ok) {
         showToast("Account upgraded successfully!", "ok");
         setUser(prev => {
-          const upgraded = { ...prev, role: "user", email: convertEmail };
+          const upgraded = { ...prev, role: "user", email: convertEmail.toLowerCase(), email_verified: false };
           userRef.current = upgraded;
           return upgraded;
         });
         loadUsage();
         setIsConvertModalOpen(false);
+        setVerifyModal({ justSignedUp: true });
         setConvertEmail("");
         setConvertPassword("");
       } else {
@@ -960,6 +977,18 @@ function App() {
           </div>
         </div>
 
+        {user?.role === "user" && user.email_verified === false && (
+          <div className="verify-banner" role="status">
+            <span>
+              <strong>Verify your email.</strong> Unverified accounts are limited to {usage?.project_limit ?? 3} projects
+              and may be deleted after 30 days.
+            </span>
+            <button className="verify-banner-btn" onClick={() => setVerifyModal({ justSignedUp: false })}>
+              Verify now
+            </button>
+          </div>
+        )}
+
         <div className="messages">
           {messages.length === 0 ? (
             <div className="welcome-state">
@@ -1252,6 +1281,17 @@ function App() {
         onToast={showToast}
       />
 
+      {verifyModal && user && (
+        <VerifyEmailModal
+          email={user.email}
+          justSignedUp={verifyModal.justSignedUp}
+          projectLimit={usage?.project_limit ?? 3}
+          fullProjectLimit={20}
+          onClose={() => setVerifyModal(null)}
+          onVerified={handleEmailVerified}
+        />
+      )}
+
       {isConvertModalOpen && (
         <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && setIsConvertModalOpen(false)}>
           <div className="modal-box">
@@ -1280,9 +1320,9 @@ function App() {
                 </div>
                 <div className="auth-input-group" style={{ marginBottom: '16px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   <label className="auth-input-label" style={{ fontSize: '12px', color: 'var(--text-main)' }} htmlFor="convert-password">Password</label>
-                  <input
+                  <PasswordInput
                     id="convert-password"
-                    type="password"
+                   
                     placeholder="••••••••"
                     className="auth-custom-input"
                     value={convertPassword}
