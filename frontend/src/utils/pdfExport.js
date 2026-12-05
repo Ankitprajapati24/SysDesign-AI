@@ -703,6 +703,32 @@ function buildSRSHtml(srs) {
   (srs.constraints || []).forEach(c => { html += `<li>${esc(c)}</li>`; });
   html += `</ul>`;
 
+  const arch = srs.architecture;
+  if (arch && typeof arch === 'object') {
+    html += `<h3>6. System Architecture &amp; Scale</h3>`;
+    if ((arch.capacity || []).length) {
+      html += `<table><thead><tr><th>Estimate</th><th>Value</th><th>Reasoning</th></tr></thead><tbody>`;
+      arch.capacity.forEach(c => {
+        html += `<tr class="no-break"><td>${esc(c.metric)}</td><td><strong>${esc(c.value)}</strong></td><td>${esc(c.reasoning || '')}</td></tr>`;
+      });
+      html += `</tbody></table>`;
+    }
+    if ((arch.scaling_decisions || []).length) {
+      html += `<table><thead><tr><th>Bottleneck</th><th>Design decision</th></tr></thead><tbody>`;
+      arch.scaling_decisions.forEach(d => {
+        html += `<tr class="no-break"><td>${esc(d.concern)}</td><td>${esc(d.strategy)}</td></tr>`;
+      });
+      html += `</tbody></table>`;
+    }
+    if ((arch.components || []).length) {
+      html += `<table><thead><tr><th>Component</th><th>Technology</th><th>Scaling</th></tr></thead><tbody>`;
+      arch.components.forEach(c => {
+        html += `<tr class="no-break"><td><strong>${esc(c.name)}</strong> (${esc(c.kind)})</td><td>${esc(c.technology || '')}</td><td>${esc(c.scaling || '')}</td></tr>`;
+      });
+      html += `</tbody></table>`;
+    }
+  }
+
   return html;
 }
 
@@ -752,6 +778,7 @@ export async function exportAllAsPDF(artifacts, projectTitle) {
   html += `<h2 class="page-break">Diagrams</h2>`;
 
   // Render all SVGs asynchronously
+  const archSvg = await renderMermaidToSvg(artifacts?.architecture_mermaid, 'architecture');
   const erdSvg = await renderMermaidToSvg(artifacts?.erd_mermaid, 'erd');
   const classSvg = await renderMermaidToSvg(artifacts?.class_diagram_mermaid, 'class');
   const sequenceSvg = await renderMermaidToSvg(artifacts?.sequence_diagram_mermaid, 'sequence');
@@ -761,6 +788,7 @@ export async function exportAllAsPDF(artifacts, projectTitle) {
   const dfdSvg = await renderMermaidToSvg(artifacts?.dfd_mermaid, 'dfd');
 
   const diagrams = [
+    ...(artifacts?.architecture_mermaid ? [{ title: 'System Architecture (HLD)', svg: archSvg }] : []),
     { title: 'Entity Relationship Diagram', svg: erdSvg },
     { title: 'Class Diagram',               svg: classSvg },
     { title: 'Sequence Diagram',            svg: sequenceSvg },

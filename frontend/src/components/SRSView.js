@@ -15,6 +15,7 @@ function SRSView({ srs }) {
   const assumptions = list(srs.assumptions);
   const trace = list(srs.traceability);
   const warnings = list(srs.consistency_warnings);
+  const arch = srs.architecture && typeof srs.architecture === "object" ? srs.architecture : null;
   let n = 0;
   const num = () => ++n;
 
@@ -109,6 +110,60 @@ function SRSView({ srs }) {
               <li key={i}>{a}</li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {arch && (
+        <section>
+          <h3>{num()}. System Architecture &amp; Scale</h3>
+          {list(arch.capacity).length > 0 && (
+            <>
+              <p style={{ opacity: 0.8, marginBottom: 4 }}><strong>Capacity estimates</strong> (back-of-the-envelope)</p>
+              <div className="scale-cards">
+                {arch.capacity.map((c, i) => (
+                  <div className="scale-card" key={i}>
+                    <div className="scale-card-value">{c.value}</div>
+                    <div className="scale-card-metric">{c.metric}</div>
+                    {c.reasoning && <div className="scale-card-why">{c.reasoning}</div>}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+          {list(arch.scaling_decisions).length > 0 && (
+            <table className="req-table">
+              <thead>
+                <tr><th>Bottleneck</th><th>Design decision</th><th>Components</th></tr>
+              </thead>
+              <tbody>
+                {arch.scaling_decisions.map((d, i) => (
+                  <tr key={i}>
+                    <td>{d.concern}</td>
+                    <td>{d.strategy}</td>
+                    <td>{list(d.components).join(", ") || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {list(arch.components).length > 0 && (
+            <table className="req-table">
+              <thead>
+                <tr><th>Component</th><th>Type</th><th>Technology</th><th>Responsibility</th><th>Scaling</th></tr>
+              </thead>
+              <tbody>
+                {arch.components.map((c, i) => (
+                  <tr key={i}>
+                    <td>{c.name}</td>
+                    <td>{c.kind}</td>
+                    <td>{c.technology}</td>
+                    <td>{c.responsibility}</td>
+                    <td>{c.scaling}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </section>
       )}
 

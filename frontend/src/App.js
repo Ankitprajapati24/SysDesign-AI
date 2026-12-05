@@ -615,6 +615,8 @@ function App() {
       content = currentArtifacts.dfd_mermaid;
     } else if (activeTab === "sql") {
       content = currentArtifacts.sql_schema;
+    } else if (activeTab === "architecture") {
+      content = currentArtifacts.architecture_mermaid;
     }
 
     if (content) {
@@ -695,6 +697,10 @@ function App() {
       content = currentArtifacts.sql_schema;
       filename += "_schema";
       ext = "sql";
+    } else if (activeTab === "architecture") {
+      content = currentArtifacts.architecture_mermaid;
+      filename += "_architecture";
+      ext = "mmd";
     }
 
     if (!content) {
@@ -978,6 +984,11 @@ function App() {
                       <div className="artifact-chip" onClick={() => { setActiveTab("srs"); setMobileActiveView("artifacts"); }}>
                         <span className="artifact-chip-dot"></span>📄 SRS
                       </div>
+                      {currentArtifacts.architecture_mermaid && (
+                        <div className="artifact-chip" onClick={() => { setActiveTab("architecture"); setMobileActiveView("artifacts"); }}>
+                          <span className="artifact-chip-dot"></span>🏗 Architecture
+                        </div>
+                      )}
                       <div className="artifact-chip" onClick={() => { setActiveTab("erd"); setMobileActiveView("artifacts"); }}>
                         <span className="artifact-chip-dot"></span>◈ Diagrams
                       </div>
@@ -1122,6 +1133,9 @@ function App() {
           <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
             <div className="tab-bar">
               <button className={`tab-btn ${activeTab === "srs" ? "active" : ''}`} onClick={() => setActiveTab("srs")}>SRS</button>
+              {currentArtifacts.architecture_mermaid && (
+                <button className={`tab-btn ${activeTab === "architecture" ? "active" : ''}`} onClick={() => setActiveTab("architecture")}>Architecture</button>
+              )}
               <button className={`tab-btn ${activeTab === "erd" ? "active" : ''}`} onClick={() => setActiveTab("erd")}>ERD</button>
               <button className={`tab-btn ${activeTab === "class" ? "active" : ''}`} onClick={() => setActiveTab("class")}>Class</button>
               <button className={`tab-btn ${activeTab === "sequence" ? "active" : ''}`} onClick={() => setActiveTab("sequence")}>Sequence</button>
@@ -1141,8 +1155,9 @@ function App() {
             </div>
 
             {/* Diagram tabs: no padding — dv-root fills the full height */}
-            {(activeTab === "erd" || activeTab === "class" || activeTab === "sequence" || activeTab === "flowchart" || activeTab === "usecase" || activeTab === "activity" || activeTab === "dfd") && (
+            {(activeTab === "architecture" || activeTab === "erd" || activeTab === "class" || activeTab === "sequence" || activeTab === "flowchart" || activeTab === "usecase" || activeTab === "activity" || activeTab === "dfd") && (
               <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+                {activeTab === "architecture" && <DiagramView code={currentArtifacts.architecture_mermaid} title="System Architecture (HLD)" onUpdateCode={(c) => updateLocalArtifact('architecture_mermaid', c)} />}
                 {activeTab === "erd" && <DiagramView code={currentArtifacts.erd_mermaid} title="Entity Relationship Diagram" onUpdateCode={(c) => updateLocalArtifact('erd_mermaid', c)} />}
                 {activeTab === "class" && <DiagramView code={currentArtifacts.class_diagram_mermaid} title="Class Diagram" onUpdateCode={(c) => updateLocalArtifact('class_diagram_mermaid', c)} />}
                 {activeTab === "sequence" && <DiagramView code={currentArtifacts.sequence_diagram_mermaid} title="Sequence Diagram" onUpdateCode={(c) => updateLocalArtifact('sequence_diagram_mermaid', c)} />}

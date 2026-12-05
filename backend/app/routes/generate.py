@@ -104,7 +104,8 @@ def edit_project(
     old_model = pipeline.load_model(current)
 
     if old_model is not None:
-        snapshot = {"model": old_model.model_dump()}
+        # Defaults left out to keep the prompt small (free-tier token limits).
+        snapshot = {"model": old_model.model_dump(exclude_defaults=True)}
         snapshot.update({k: current.get(k, "") for k in pipeline.BEHAVIOUR_DIAGRAMS})
         result = _run(lambda err: build_edit_prompt(snapshot, body.instruction, err))
         changes = diff_models(old_model, result.model)

@@ -79,6 +79,24 @@ def render_srs(m: DesignModel, gaps: List[str]) -> Dict:
             for uc in m.use_cases
         ],
         "consistency_warnings": gaps,
+        "architecture": _srs_architecture(m) if m.components else None,
+    }
+
+
+def _srs_architecture(m: DesignModel) -> Dict:
+    names = {c.id: c.name for c in m.components}
+    return {
+        "components": [
+            {"name": c.name, "kind": c.kind.replace("_", " "), "technology": c.technology,
+             "responsibility": c.responsibility, "scaling": c.scaling}
+            for c in m.components
+        ],
+        "capacity": [c.model_dump() for c in m.capacity],
+        "scaling_decisions": [
+            {"concern": d.concern, "strategy": d.strategy,
+             "components": [names[x] for x in d.component_ids if x in names]}
+            for d in m.scaling_decisions
+        ],
     }
 
 
@@ -236,6 +254,77 @@ def _node(raw_id: str) -> str:
     return "".join(c if c.isalnum() else "_" for c in raw_id)
 
 
+# ── Architecture (HLD) diagram ──────────────────────────────────────────────
+
+# (tier id, tier title, component kinds) top to bottom.
+_TIERS = (
+    ("clients", "Clients", ("client",)),
+    ("edge", "Edge", ("cdn", "load_balancer", "api_gateway")),
+    ("services", "Services", ("service", "worker")),
+    ("messaging", "Async Messaging", ("queue",)),
+    ("data", "Data", ("cache", "database", "search", "storage")),
+    ("external", "External Services", ("external",)),
+)
+_SHAPES = {
+    "client": ('(["', '"])'), "cdn": ('{{"', '"}}'), "load_balancer": ('{{"', '"}}'),
+    "api_gateway": ('{{"', '"}}'), "service": ('["', '"]'), "worker": ('[["', '"]]'),
+    "queue": ('[/"', '"/]'), "cache": ('[("', '")]'), "database": ('[("', '")]'),
+    "search": ('[("', '")]'), "storage": ('[("', '")]'), "external": ('["', '"]'),
+}
+_CLASS_STYLES = {
+    "client": "fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e",
+    "edge": "fill:#ede9fe,stroke:#7c3aed,color:#3b0764",
+    "service": "fill:#dcfce7,stroke:#16a34a,color:#14532d",
+    "queue": "fill:#fef3c7,stroke:#d97706,color:#78350f",
+    "data": "fill:#fee2e2,stroke:#dc2626,color:#7f1d1d",
+    "external": "fill:#f1f5f9,stroke:#64748b,color:#1e293b,stroke-dasharray:4 3",
+}
+_KIND_CLASS = {
+    "client": "client", "cdn": "edge", "load_balancer": "edge", "api_gateway": "edge",
+    "service": "service", "worker": "service", "queue": "queue", "cache": "data",
+    "database": "data", "search": "data", "storage": "data", "external": "external",
+}
+
+
+def _arch_text(text: str) -> str:
+    """Text safe inside a quoted flowchart label (no HTML from the model)."""
+    t = (text or "").replace("\n", " ").strip()
+    for a, b in (("#", "#35;"), ('"', "#quot;"), ("<", "#lt;"), (">", "#gt;")):
+        t = t.replace(a, b)
+    return t
+
+
+def render_architecture(m: DesignModel) -> str:
+    if not m.components:
+        return ""
+    lines = ["flowchart TB"]
+    for tier_id, title, kinds in _TIERS:
+        members = [c for c in m.components if c.kind in kinds]
+        if not members:
+            continue
+        lines.append(f'    subgraph tier_{tier_id}["{title}"]')
+        lines.append("        direction LR")
+        for c in members:
+            open_, close = _SHAPES[c.kind]
+            label = _arch_text(c.name) or "Component"
+            if c.technology:
+                label += f"<br/>{_arch_text(c.technology)}"
+            lines.append(f"        n_{_node(c.id)}{open_}{label}{close}")
+        lines.append("    end")
+    for c in m.connections:
+        arrow = "-.->" if c.asynchronous else "-->"
+        label = _arch_text(c.label)
+        edge = f'{arrow}|"{label}"|' if label else arrow
+        lines.append(f"    n_{_node(c.from_id)} {edge} n_{_node(c.to_id)}")
+    for cls, style in _CLASS_STYLES.items():
+        lines.append(f"    classDef {cls} {style}")
+    for cls in _CLASS_STYLES:
+        ids = [f"n_{_node(c.id)}" for c in m.components if _KIND_CLASS[c.kind] == cls]
+        if ids:
+            lines.append(f"    class {','.join(ids)} {cls}")
+    return "\n".join(lines)
+
+
 def render_all(m: DesignModel, gaps: List[str]) -> Dict:
     return {
         "srs": render_srs(m, gaps),
@@ -243,4 +332,5 @@ def render_all(m: DesignModel, gaps: List[str]) -> Dict:
         "sql_schema": render_sql(m),
         "class_diagram_mermaid": render_class_diagram(m),
         "use_case_diagram_mermaid": render_use_case_diagram(m),
+        "architecture_mermaid": render_architecture(m),
     }

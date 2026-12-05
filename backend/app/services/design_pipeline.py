@@ -69,6 +69,8 @@ def build_from_llm_output(raw: str) -> GenerationResult:
         raise ValueError("model.entities is empty")
     if len(model.functional_requirements) < 3:
         raise ValueError("model.functional_requirements needs at least 3 items")
+    if len(model.components) < 3 or not model.connections:
+        raise ValueError("model.components needs at least 3 items connected by model.connections")
 
     behaviour = {}
     for key, starts in BEHAVIOUR_DIAGRAMS.items():
@@ -117,7 +119,7 @@ def _serialise(artifacts: Dict) -> Dict[str, str]:
     return {
         k: json.dumps(v) if k in JSON_ARTIFACTS and not isinstance(v, str) else str(v)
         for k, v in artifacts.items()
-        if v is not None
+        if v not in (None, "", {})
     }
 
 
