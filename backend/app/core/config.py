@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     BREVO_API_KEY: Optional[str] = None
     EMAIL_FROM: Optional[str] = None
     EMAIL_FROM_NAME: str = "ArcFlow"
-    PASSWORD_RESET_MINUTES: int = 30
+    PASSWORD_RESET_MINUTES: int = 10
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

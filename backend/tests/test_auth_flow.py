@@ -52,9 +52,17 @@ def test_refresh_rotates_and_logout_revokes_via_body():
     assert client.post("/api/auth/refresh", json={"refresh_token": new["refresh_token"]}).status_code == 401
 
 
+def _reset(email, code, password="brand-new-pass"):
+    return client.post("/api/auth/reset-password", json={"email": email, "code": code, "password": password})
+
+
+def _wrong(code):
+    return f"{(int(code) + 1) % 1_000_000:06d}"
+
+
 def test_forgot_and_reset_password(monkeypatch):
     sent = []
-    monkeypatch.setattr(auth_routes, "send_password_reset", lambda to, link: sent.append((to, link)))
+    monkeypatch.setattr(auth_routes, "send_password_reset", lambda to, code: sent.append((to, code)))
     email, tokens = _signup()
 
     # unknown email: same answer, nothing sent
@@ -62,15 +70,20 @@ def test_forgot_and_reset_password(monkeypatch):
     assert r.status_code == 200 and not sent
     r2 = client.post("/api/auth/forgot-password", json={"email": email.upper()})
     assert r2.json() == r.json() and len(sent) == 1
-    to, link = sent[0]
-    assert to == email and link.startswith("http://localhost:3000/reset-password?token=")
-    raw = link.split("token=")[1]
+    to, code = sent[0]
+    assert to == email and len(code) == 6 and code.isdigit()
 
-    assert client.post("/api/auth/reset-password", json={"token": raw, "password": "short"}).status_code == 422
-    r = client.post("/api/auth/reset-password", json={"token": raw, "password": "brand-new-pass"})
+    assert _reset(email, code, "short").status_code == 422
+    assert _reset(email, "12345").status_code == 422
+    assert _reset(email, "12a456").status_code == 422
+    # wrong code or wrong email is rejected
+    assert _reset(email, _wrong(code)).status_code == 400
+    assert _reset("nobody@example.com", code).status_code == 400
+    # pasted with a space, email in another case: accepted
+    r = _reset(email.upper(), f"{code[:3]} {code[3:]}")
     assert r.status_code == 200
-    # link is single use
-    assert client.post("/api/auth/reset-password", json={"token": raw, "password": "another-pass1"}).status_code == 400
+    # code is single use
+    assert _reset(email, code, "another-pass1").status_code == 400
     # old password fails, new works
     assert client.post("/api/auth/login", json={"email": email, "password": "password123"}).status_code == 400
     assert client.post("/api/auth/login", json={"email": email, "password": "brand-new-pass"}).status_code == 200
@@ -79,20 +92,48 @@ def test_forgot_and_reset_password(monkeypatch):
     assert client.post("/api/auth/refresh", json={"refresh_token": tokens["refresh_token"]}).status_code == 401
 
 
-def test_newest_reset_link_replaces_older(monkeypatch):
+def test_newest_reset_code_replaces_older(monkeypatch):
     sent = []
-    monkeypatch.setattr(auth_routes, "send_password_reset", lambda to, link: sent.append(link))
+    monkeypatch.setattr(auth_routes, "send_password_reset", lambda to, code: sent.append(code))
     email, _ = _signup()
     client.post("/api/auth/forgot-password", json={"email": email})
     client.post("/api/auth/forgot-password", json={"email": email})
-    first, second = (l.split("token=")[1] for l in sent)
-    assert client.post("/api/auth/reset-password", json={"token": first, "password": "brand-new-pass"}).status_code == 400
-    assert client.post("/api/auth/reset-password", json={"token": second, "password": "brand-new-pass"}).status_code == 200
+    first, second = sent
+    if first != second:  # 1-in-a-million chance they match
+        assert _reset(email, first).status_code == 400
+    assert _reset(email, second).status_code == 200
+
+
+def test_five_wrong_codes_cancel_the_code(monkeypatch):
+    sent = []
+    monkeypatch.setattr(auth_routes, "send_password_reset", lambda to, code: sent.append(code))
+    email, tokens = _signup()
+    client.post("/api/auth/forgot-password", json={"email": email})
+    code = sent[0]
+    for _ in range(4):
+        assert "wrong" in _reset(email, _wrong(code)).json()["detail"]
+    assert "Too many" in _reset(email, _wrong(code)).json()["detail"]
+    # even the right code no longer works
+    assert _reset(email, code).status_code == 400
+    # wrong tries don't use up the AI quota
+    assert client.get("/api/auth/usage", headers=_auth(tokens)).json()["ai_used"] == 0
+    # a new code works
+    client.post("/api/auth/forgot-password", json={"email": email})
+    assert _reset(email, sent[1]).status_code == 200
+
+
+def test_expired_code_is_rejected(monkeypatch):
+    sent = []
+    monkeypatch.setattr(auth_routes, "send_password_reset", lambda to, code: sent.append(code))
+    monkeypatch.setattr(settings, "PASSWORD_RESET_MINUTES", -1)
+    email, _ = _signup()
+    client.post("/api/auth/forgot-password", json={"email": email})
+    assert _reset(email, sent[0]).status_code == 400
 
 
 def test_guest_has_no_reset(monkeypatch):
     sent = []
-    monkeypatch.setattr(auth_routes, "send_password_reset", lambda to, link: sent.append(link))
+    monkeypatch.setattr(auth_routes, "send_password_reset", lambda to, code: sent.append(code))
     guest = client.post("/api/auth/guest?name=Tester").json()
     me = client.get("/api/auth/me", headers=_auth(guest)).json()
     client.post("/api/auth/forgot-password", json={"email": me["email"]})

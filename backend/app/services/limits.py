@@ -11,6 +11,7 @@ from backend.app.db_models.project import Project
 from backend.app.db_models.user import UsageEvent, User
 
 WINDOW = timedelta(hours=24)
+AI_KINDS = ("generate", "edit")  # usage_events also holds non-AI rows (e.g. reset_fail)
 
 
 def ai_limit(user: User) -> Optional[int]:
@@ -27,7 +28,9 @@ def project_limit(user: User) -> Optional[int]:
 
 def _window_events(db: Session, user: User):
     since = datetime.utcnow() - WINDOW
-    return db.query(UsageEvent).filter(UsageEvent.user_id == user.id, UsageEvent.created_at >= since)
+    return db.query(UsageEvent).filter(
+        UsageEvent.user_id == user.id, UsageEvent.created_at >= since, UsageEvent.kind.in_(AI_KINDS),
+    )
 
 
 def usage(db: Session, user: User) -> dict:

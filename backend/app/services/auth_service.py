@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import secrets
 from datetime import datetime, timedelta
 from fastapi import HTTPException, status
@@ -7,7 +8,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 from backend.app.core.config import settings
 from backend.app.core.security import get_password_hash, verify_password, create_access_token, create_refresh_token, password_version
-from backend.app.db_models.user import User, RefreshToken, PasswordResetToken
+from backend.app.db_models.user import User, RefreshToken, PasswordResetToken, UsageEvent
 from backend.app.schemas.auth import UserCreate, UserLogin, Token
 
 def register_user(db: Session, user_in: UserCreate) -> User:
@@ -158,29 +159,57 @@ def revoke_all_refresh_tokens(db: Session, user_id: int) -> None:
     ).update({"is_revoked": True})
 
 
+RESET_MAX_ATTEMPTS = 5
+RESET_WRONG = "That code is wrong or has expired. Check the latest email or request a new code."
+RESET_LOCKED = "Too many wrong codes. Please request a new code."
+
+
+def _code_hash(user_id: int, code: str) -> str:
+    # Keyed with SECRET_KEY: a leaked table alone can't be brute-forced
+    # (only 1,000,000 possible codes).
+    return hmac.new(settings.SECRET_KEY.encode(), f"{user_id}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
 def create_password_reset(db: Session, user: User) -> str:
-    """Returns the raw token (sent by email); only its hash is stored."""
-    raw = secrets.token_urlsafe(32)
-    db.query(PasswordResetToken).filter(
-        PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None)
-    ).update({"used_at": datetime.utcnow()})  # only the newest link works
+    """Returns a 6-digit code (sent by email). Only its keyed hash is stored,
+    and only the newest code for a user exists."""
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    db.query(PasswordResetToken).filter(PasswordResetToken.user_id == user.id).delete()
     db.add(PasswordResetToken(
         user_id=user.id,
-        token_hash=_hash(raw),
+        token_hash=_code_hash(user.id, code),
         expires_at=datetime.utcnow() + timedelta(minutes=settings.PASSWORD_RESET_MINUTES),
     ))
     db.commit()
-    return raw
+    return code
 
 
-def reset_password(db: Session, raw_token: str, new_password: str) -> User:
-    invalid = HTTPException(status_code=400, detail="This reset link is invalid or has expired. Please request a new one.")
-    row = db.query(PasswordResetToken).filter(PasswordResetToken.token_hash == _hash(raw_token)).first()
-    if not row or row.used_at is not None or row.expires_at < datetime.utcnow():
-        raise invalid
-    user = db.query(User).filter(User.id == row.user_id).first()
+def reset_password(db: Session, email: str, code: str, new_password: str) -> User:
+    wrong = HTTPException(status_code=400, detail=RESET_WRONG)
+    user = db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
     if not user or not user.is_active:
-        raise invalid
+        raise wrong
+    row = db.query(PasswordResetToken).filter(
+        PasswordResetToken.user_id == user.id,
+        PasswordResetToken.used_at.is_(None),
+        PasswordResetToken.expires_at > datetime.utcnow(),
+    ).first()
+    if not row:
+        raise wrong
+    if not hmac.compare_digest(row.token_hash, _code_hash(user.id, code)):
+        # Wrong tries are counted in usage_events, so no schema change is needed.
+        db.add(UsageEvent(user_id=user.id, kind="reset_fail"))
+        db.flush()
+        fails = db.query(func.count(UsageEvent.id)).filter(
+            UsageEvent.user_id == user.id, UsageEvent.kind == "reset_fail",
+            UsageEvent.created_at >= row.created_at,
+        ).scalar()
+        if fails >= RESET_MAX_ATTEMPTS:
+            row.used_at = datetime.utcnow()
+            db.commit()
+            raise HTTPException(status_code=400, detail=RESET_LOCKED)
+        db.commit()
+        raise wrong
     user.hashed_password = get_password_hash(new_password)
     row.used_at = datetime.utcnow()
     revoke_all_refresh_tokens(db, user.id)  # sign out every other device
