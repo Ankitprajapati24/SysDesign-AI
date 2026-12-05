@@ -1,3 +1,4 @@
+from typing import Optional
 from datetime import datetime
 from pydantic import BaseModel, EmailStr, ConfigDict, Field, field_validator
 
@@ -21,6 +22,7 @@ class UserOut(UserBase):
     is_active: bool
     created_at: datetime
     email_verified: bool = False
+    display_name: Optional[str] = None
 
 class Token(BaseModel):
     access_token: str

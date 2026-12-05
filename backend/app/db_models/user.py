@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Index
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Index, Text
 from sqlalchemy.orm import relationship
 from backend.app.core.database import Base
 
@@ -56,6 +56,20 @@ class EmailVerification(Base):
     code_hash = Column(String(64), nullable=True)
     code_created_at = Column(DateTime, nullable=True)
     code_expires_at = Column(DateTime, nullable=True)
+
+
+class UserSettings(Base):
+    """Profile and preferences, one row per user (created on first save).
+    Kept out of `users` so production needs no ALTER TABLE."""
+    __tablename__ = "user_settings"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    display_name = Column(String(50), nullable=True)
+    preferences = Column(Text, nullable=True)  # JSON: theme, accent, chat_side, default_tab
+    # "Sign out all devices" bumps this; access tokens carry it as `sv`
+    # and are rejected once it no longer matches.
+    session_version = Column(Integer, default=0, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
 class UsageEvent(Base):

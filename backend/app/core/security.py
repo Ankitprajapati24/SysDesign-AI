@@ -22,12 +22,12 @@ def password_version(hashed_password: str) -> str:
     return hashlib.sha256((hashed_password or "").encode()).hexdigest()[:12]
 
 
-def create_access_token(subject: Union[str, Any], expires_delta: timedelta = None, pv: str = "") -> str:
+def create_access_token(subject: Union[str, Any], expires_delta: timedelta = None, pv: str = "", sv: int = 0) -> str:
     if expires_delta:
         expire = datetime.utcnow() + expires_delta
     else:
         expire = datetime.utcnow() + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    to_encode = {"exp": expire, "sub": str(subject), "type": "access", "jti": uuid.uuid4().hex}
+    to_encode = {"exp": expire, "sub": str(subject), "type": "access", "jti": uuid.uuid4().hex, "sv": sv}
     if pv:
         to_encode["pv"] = pv
     encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)

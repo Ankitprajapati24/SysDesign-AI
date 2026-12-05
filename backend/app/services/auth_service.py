@@ -9,7 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 from backend.app.core.config import settings
 from backend.app.core.security import get_password_hash, verify_password, create_access_token, create_refresh_token, password_version
-from backend.app.db_models.user import User, RefreshToken, PasswordResetToken, UsageEvent
+from backend.app.db_models.user import User, RefreshToken, PasswordResetToken, UsageEvent, UserSettings
 from backend.app.schemas.auth import UserCreate, UserLogin, Token
 
 def register_user(db: Session, user_in: UserCreate) -> User:
@@ -72,7 +72,12 @@ def authenticate_user(db: Session, user_in: UserLogin) -> User:
 
 def _access_token(db: Session, user_id: int) -> str:
     user = db.query(User).filter(User.id == user_id).first()
-    return create_access_token(subject=user_id, pv=password_version(user.hashed_password) if user else "")
+    settings_row = db.get(UserSettings, user_id)
+    return create_access_token(
+        subject=user_id,
+        pv=password_version(user.hashed_password) if user else "",
+        sv=settings_row.session_version if settings_row else 0,
+    )
 
 
 def create_user_tokens(db: Session, user_id: int) -> Token:
