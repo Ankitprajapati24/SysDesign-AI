@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import secrets
+from typing import Optional
 from datetime import datetime, timedelta
 from fastapi import HTTPException, status
 from jose import jwt, JWTError
@@ -160,14 +161,24 @@ def revoke_all_refresh_tokens(db: Session, user_id: int) -> None:
 
 
 RESET_MAX_ATTEMPTS = 5
-RESET_WRONG = "That code is wrong or has expired. Check the latest email or request a new code."
-RESET_LOCKED = "Too many wrong codes. Please request a new code."
+RESET_TOKEN_MINUTES = 10
+CODE_EXPIRED = "This code has expired or was replaced. Please request a new code."
+CODE_LOCKED = "Too many wrong codes. Please request a new code."
+RESET_SESSION_INVALID = "Your reset session has expired. Please start again."
 
 
 def _code_hash(user_id: int, code: str) -> str:
     # Keyed with SECRET_KEY: a leaked table alone can't be brute-forced
     # (only 1,000,000 possible codes).
     return hmac.new(settings.SECRET_KEY.encode(), f"{user_id}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def find_resettable_user(db: Session, email: str) -> Optional[User]:
+    """A registered, active, non-guest account with this email, or None."""
+    user = db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
+    if not user or not user.is_active or user.role == "guest":
+        return None
+    return user
 
 
 def create_password_reset(db: Session, user: User) -> str:
@@ -184,18 +195,19 @@ def create_password_reset(db: Session, user: User) -> str:
     return code
 
 
-def reset_password(db: Session, email: str, code: str, new_password: str) -> User:
-    wrong = HTTPException(status_code=400, detail=RESET_WRONG)
-    user = db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
-    if not user or not user.is_active:
-        raise wrong
+def verify_reset_code(db: Session, email: str, code: str) -> str:
+    """Step 2: checks the code. Returns a short-lived reset token that step 3
+    needs; the code itself can't be used again."""
+    user = find_resettable_user(db, email)
+    if not user:
+        raise HTTPException(status_code=404, detail="No ArcFlow account is registered with this email.")
     row = db.query(PasswordResetToken).filter(
         PasswordResetToken.user_id == user.id,
         PasswordResetToken.used_at.is_(None),
         PasswordResetToken.expires_at > datetime.utcnow(),
     ).first()
     if not row:
-        raise wrong
+        raise HTTPException(status_code=400, detail=CODE_EXPIRED)
     if not hmac.compare_digest(row.token_hash, _code_hash(user.id, code)):
         # Wrong tries are counted in usage_events, so no schema change is needed.
         db.add(UsageEvent(user_id=user.id, kind="reset_fail"))
@@ -204,15 +216,40 @@ def reset_password(db: Session, email: str, code: str, new_password: str) -> Use
             UsageEvent.user_id == user.id, UsageEvent.kind == "reset_fail",
             UsageEvent.created_at >= row.created_at,
         ).scalar()
-        if fails >= RESET_MAX_ATTEMPTS:
+        left = RESET_MAX_ATTEMPTS - fails
+        if left <= 0:
             row.used_at = datetime.utcnow()
             db.commit()
-            raise HTTPException(status_code=400, detail=RESET_LOCKED)
+            raise HTTPException(status_code=400, detail=CODE_LOCKED)
         db.commit()
-        raise wrong
+        raise HTTPException(status_code=400,
+                            detail=f"Incorrect code. {left} {'try' if left == 1 else 'tries'} left.")
+    row.used_at = datetime.utcnow()  # the code is spent; the reset token takes over
+    db.commit()
+    return jwt.encode({
+        "sub": str(user.id),
+        "type": "password_reset",
+        # Bound to the current password: once it changes, this token is dead,
+        # so it works exactly once.
+        "pv": password_version(user.hashed_password),
+        "exp": datetime.utcnow() + timedelta(minutes=RESET_TOKEN_MINUTES),
+    }, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
+def reset_password(db: Session, reset_token: str, new_password: str) -> User:
+    """Step 3: only reachable with the token from a verified code."""
+    invalid = HTTPException(status_code=400, detail=RESET_SESSION_INVALID)
+    try:
+        payload = jwt.decode(reset_token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+    except JWTError:
+        raise invalid
+    if payload.get("type") != "password_reset":
+        raise invalid
+    user = db.query(User).filter(User.id == int(payload.get("sub", 0))).first()
+    if not user or not user.is_active or payload.get("pv") != password_version(user.hashed_password):
+        raise invalid
     user.hashed_password = get_password_hash(new_password)
-    row.used_at = datetime.utcnow()
-    revoke_all_refresh_tokens(db, user.id)  # sign out every other device
+    revoke_all_refresh_tokens(db, user.id)  # sign out every device
     db.commit()
     return user
 

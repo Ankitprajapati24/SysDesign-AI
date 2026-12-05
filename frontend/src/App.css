@@ -2417,6 +2417,13 @@ body.dark .donts-card .guideline-card-header {
   text-align: center;
 }
 
+.auth-resend-row {
+  margin: 10px 0 0;
+  font-size: 13px;
+  text-align: center;
+  color: var(--text-sec, #8b949e);
+}
+
 .auth-notice-msg {
   font-size: 13.5px;
   line-height: 1.5;

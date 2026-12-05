@@ -7,11 +7,11 @@ from backend.app.core.dependencies import get_current_user
 from backend.app.core.config import settings
 from backend.app.core import rate_limit
 from backend.app.schemas.auth import (
-    ForgotPasswordRequest, ResetPasswordRequest, Token, TokenRefreshRequest, UserCreate, UserLogin, UserOut,
+    ForgotPasswordRequest, ResetPasswordRequest, Token, VerifyResetCodeRequest, TokenRefreshRequest, UserCreate, UserLogin, UserOut,
 )
 from backend.app.services import limits
 from backend.app.services.auth_service import (
-    authenticate_user, create_guest_user, create_password_reset, create_user_tokens, refresh_user_token,
+    authenticate_user, create_guest_user, create_password_reset, find_resettable_user, verify_reset_code, create_user_tokens, refresh_user_token,
     register_user, reset_password, revoke_refresh_token,
 )
 from backend.app.services.email import send_password_reset
@@ -231,34 +231,43 @@ def get_usage(db: Session = Depends(get_db), current_user: User = Depends(get_cu
     return limits.usage(db, current_user)
 
 
-def _forgot_message() -> str:
-    return (f"If an account exists for that email, we have sent a 6-digit code to it. "
-            f"The code expires in {settings.PASSWORD_RESET_MINUTES} minutes.")
+RESEND_SECONDS = 60
 
 
 @router.post("/forgot-password")
-def forgot_password(
-    request: Request,
-    body: ForgotPasswordRequest,
-    background: BackgroundTasks,
-    db: Session = Depends(get_db),
-):
+def forgot_password(request: Request, body: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    """Step 1: send a 6-digit code to a registered email."""
     email = body.email.lower()
     rate_limit.enforce(f"forgot:ip:{rate_limit.client_ip(request)}", 10, 3600,
                        "Too many reset requests. Please try again later.")
-    rate_limit.enforce(f"forgot:email:{email}", 3, 3600,
-                       "Too many reset requests for this email. Please check your inbox or try again later.")
-    user = db.query(User).filter(func.lower(User.email) == email).first()
-    # Same answer whether or not the account exists (no account enumeration).
-    if user and user.is_active and user.role != "guest":
-        code = create_password_reset(db, user)
-        background.add_task(send_password_reset, user.email, code)
-    return {"message": _forgot_message()}
+    user = find_resettable_user(db, email)
+    if not user:
+        raise HTTPException(status_code=404, detail="No ArcFlow account is registered with this email.")
+    rate_limit.enforce(f"forgot:wait:{email}", 1, RESEND_SECONDS,
+                       "Please wait a minute before requesting another code.")
+    rate_limit.enforce(f"forgot:email:{email}", 5, 3600,
+                       "Too many codes requested for this email. Please try again in an hour.")
+    code = create_password_reset(db, user)
+    if not send_password_reset(user.email, code):
+        raise HTTPException(status_code=502, detail="We couldn't send the email right now. Please try again.")
+    return {
+        "message": f"We sent a 6-digit code to {user.email}. It expires in {settings.PASSWORD_RESET_MINUTES} minutes.",
+        "resend_after": RESEND_SECONDS,
+    }
+
+
+@router.post("/verify-reset-code")
+def verify_reset_code_route(request: Request, body: VerifyResetCodeRequest, db: Session = Depends(get_db)):
+    """Step 2: check the code; returns the token needed to set a new password."""
+    rate_limit.enforce(f"verify:ip:{rate_limit.client_ip(request)}", 20, 900,
+                       "Too many attempts. Please wait a few minutes and try again.")
+    return {"reset_token": verify_reset_code(db, body.email, body.code)}
 
 
 @router.post("/reset-password")
 def reset_password_route(request: Request, body: ResetPasswordRequest, db: Session = Depends(get_db)):
+    """Step 3: set the new password (only after a verified code)."""
     rate_limit.enforce(f"reset:ip:{rate_limit.client_ip(request)}", 10, 900,
                        "Too many attempts. Please wait a few minutes and try again.")
-    reset_password(db, body.email, body.code, body.password)
+    reset_password(db, body.reset_token, body.password)
     return {"message": "Your password has been changed. Please sign in with the new password."}

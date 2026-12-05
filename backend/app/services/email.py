@@ -40,14 +40,14 @@ def send_email(to: str, subject: str, html: str, text: str) -> bool:
     return False
 
 
-def send_password_reset(to: str, code: str) -> None:
+def send_password_reset(to: str, code: str) -> bool:
     """Sends a typed code, not a link: there is nothing for click tracking to
     rewrite, and the user can read it on one device and type it on another."""
     minutes = settings.PASSWORD_RESET_MINUTES
     if not email_configured():
         # Local development: make the flow testable without an email account.
         logger.warning("Password reset code for %s (email not configured): %s", to, code)
-        return
+        return True
     spaced = f"{code[:3]} {code[3:]}"
     html = f"""<div style="font-family:Arial,sans-serif;font-size:15px;color:#222">
 <p>Someone (hopefully you) asked to reset your ArcFlow password. Your reset code is:</p>
@@ -58,4 +58,4 @@ def send_password_reset(to: str, code: str) -> None:
     text = (f"Your ArcFlow password reset code is {spaced}.\n"
             f"It expires in {minutes} minutes and works once.\n"
             "If you did not ask for this, ignore this email. Never share this code.")
-    send_email(to, f"Your ArcFlow reset code: {spaced}", html, text)
+    return send_email(to, f"Your ArcFlow reset code: {spaced}", html, text)
