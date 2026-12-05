@@ -21,6 +21,24 @@ def ai_limit(user: User) -> Optional[int]:
     return settings.DAILY_AI_LIMIT_GUEST if user.role == "guest" else settings.DAILY_AI_LIMIT_USER
 
 
+def chat_limit(user: User) -> Optional[int]:
+    if user.role == "admin":
+        return None
+    return settings.DAILY_CHAT_LIMIT_GUEST if user.role == "guest" else settings.DAILY_CHAT_LIMIT_USER
+
+
+def check_chat(db: Session, user: User) -> None:
+    limit = chat_limit(user)
+    if limit is None:
+        return
+    since = datetime.utcnow() - WINDOW
+    used = db.query(func.count(UsageEvent.id)).filter(
+        UsageEvent.user_id == user.id, UsageEvent.kind == "chat", UsageEvent.created_at >= since).scalar()
+    if used >= limit:
+        raise HTTPException(status_code=429, detail=f"You have used all {limit} chat messages for today. "
+                                                    f"The limit resets 24 hours after each message.{_guest_hint(user)}")
+
+
 def project_limit(db: Session, user: User) -> Optional[int]:
     if user.role == "admin":
         return None

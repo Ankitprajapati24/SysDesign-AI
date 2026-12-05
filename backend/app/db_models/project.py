@@ -17,6 +17,7 @@ class Project(Base):
     owner = relationship("User", back_populates="projects")
     artifacts = relationship("GeneratedArtifact", back_populates="project", cascade="all, delete-orphan")
     shared_link = relationship("SharedLink", back_populates="project", uselist=False, cascade="all, delete-orphan")
+    chat_messages = relationship("ChatMessage", cascade="all, delete-orphan", order_by="ChatMessage.id")
     versions = relationship("ProjectVersion", back_populates="project", cascade="all, delete-orphan",
                             order_by="ProjectVersion.version")
     workspace_link = relationship("WorkspaceProject", uselist=False, cascade="all, delete-orphan",
@@ -54,3 +55,15 @@ class ProjectVersion(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     project = relationship("Project", back_populates="versions")
+
+
+class ChatMessage(Base):
+    """The conversation about a project (questions, answers, change requests)."""
+    __tablename__ = "chat_messages"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    role = Column(String(10), nullable=False)       # user | assistant
+    content = Column(Text, nullable=False)
+    intent = Column(String(20), nullable=True)      # answer | change | off_topic | unclear | edit_result
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))

@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # counted over a rolling 24 hours and stored in the database.
     DAILY_AI_LIMIT_GUEST: int = 3
     DAILY_AI_LIMIT_USER: int = 15
+    # Chat questions are cheap (no redesign), so they have their own, larger limit.
+    DAILY_CHAT_LIMIT_GUEST: int = 15
+    DAILY_CHAT_LIMIT_USER: int = 80
     MAX_PROJECTS_GUEST: int = 2
     MAX_PROJECTS_USER: int = 20
     MAX_PROJECTS_UNVERIFIED: int = 3

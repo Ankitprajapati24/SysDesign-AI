@@ -41,6 +41,7 @@ from backend.app.routes.sharing import router as sharing_router
 from backend.app.routes.account import router as account_router
 from backend.app.routes.workspaces import router as workspaces_router
 from backend.app.routes.feedback import router as feedback_router
+from backend.app.routes.chat import router as chat_router
 from backend.app.services.feedback_service import record_server_error
 from backend.app.core import rate_limit
 from jose import jwt as jose_jwt
@@ -124,6 +125,7 @@ app.include_router(sharing_router, prefix="/api", tags=["Sharing"])
 app.include_router(account_router, prefix="/api/account", tags=["Account"])
 app.include_router(workspaces_router, prefix="/api/workspaces", tags=["Workspaces"])
 app.include_router(feedback_router, prefix="/api/feedback", tags=["Feedback"])
+app.include_router(chat_router, prefix="/api", tags=["Chat"])
 
 @app.exception_handler(HTTPException)
 async def admin_http_exception_handler(request: Request, exc: HTTPException):
