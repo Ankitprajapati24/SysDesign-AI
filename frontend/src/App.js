@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { API_BASE } from "./config";
 import { copyToClipboard } from "./utils/clipboard";
-import { exportSRSAsPDF, exportAllAsPDF } from "./utils/pdfExport";
+import { exportDocument, FORMATS } from "./utils/exportDocument";
+import GenerateOptions, { DEFAULT_OPTIONS } from "./components/GenerateOptions";
 import Auth from "./components/Auth";
 import PasswordInput from "./components/PasswordInput";
 import VerifyEmailModal from "./components/VerifyEmailModal";
@@ -53,6 +54,11 @@ function App() {
   const [inputText, setInputText] = useState("");
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState("srs");
+  // What to generate for a new project (documents, diagrams, DFD levels, SRS standard).
+  const [genOptions, setGenOptions] = useState(DEFAULT_OPTIONS);
+  const [dfdLevel, setDfdLevel] = useState(1);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [currentArtifacts, setCurrentArtifacts] = useState(null);
 
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
@@ -224,6 +230,7 @@ function App() {
     setUser(null);
     setUsage(null);
     setVerifyModal(null);
+    setGenOptions(DEFAULT_OPTIONS);
     prefsLoaded.current = false;
     setChatSide("left");      // the next account starts from the defaults,
     setDefaultTab("srs");     // never from the previous user's choices
@@ -452,14 +459,24 @@ function App() {
     });
   };
 
-  // Default view: which tab opens after generating or opening a project.
+  // Tab -> artifact key. DFD has three levels; the tab shows the chosen one.
+  const TAB_KEYS = {
+    srs: "srs", architecture: "architecture_mermaid", erd: "erd_mermaid", class: "class_diagram_mermaid",
+    sequence: "sequence_diagram_mermaid", flowchart: "flowchart_mermaid", usecase: "use_case_diagram_mermaid",
+    activity: "activity_diagram_mermaid", sql: "sql_schema",
+  };
+  const DFD_KEYS = { 0: "dfd_level0_mermaid", 1: "dfd_mermaid", 2: "dfd_level2_mermaid" };
+  const TAB_ORDER = ["srs", "architecture", "erd", "class", "usecase", "sequence", "activity", "flowchart", "dfd", "sql"];
+  const dfdLevels = (artifacts) => [0, 1, 2].filter((l) => artifacts?.[DFD_KEYS[l]]);
+  const hasTab = (artifacts, tab) => (tab === "dfd" ? dfdLevels(artifacts).length > 0 : !!artifacts?.[TAB_KEYS[tab]]);
+
+  // Default view: which tab opens after generating or opening a project
+  // (falls back to the first tab the project has).
   const openDefaultTab = (artifacts) => {
-    const field = {
-      srs: "srs", architecture: "architecture_mermaid", erd: "erd_mermaid", class: "class_diagram_mermaid",
-      sequence: "sequence_diagram_mermaid", flowchart: "flowchart_mermaid", usecase: "use_case_diagram_mermaid",
-      activity: "activity_diagram_mermaid", dfd: "dfd_mermaid", sql: "sql_schema",
-    }[defaultTabRef.current];
-    setActiveTab(field && artifacts?.[field] ? defaultTabRef.current : "srs");
+    const wanted = defaultTabRef.current;
+    const levels = dfdLevels(artifacts);
+    if (levels.length) setDfdLevel(levels.includes(1) ? 1 : levels[0]);
+    setActiveTab(hasTab(artifacts, wanted) ? wanted : (TAB_ORDER.find((t) => hasTab(artifacts, t)) || "srs"));
   };
 
   const handleEmailVerified = () => {
@@ -801,7 +818,7 @@ function App() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ description: promptText, workspace_id: workspaceRef.current })
+        body: JSON.stringify({ description: promptText, workspace_id: workspaceRef.current, options: genOptions })
       });
 
       const result = await res.json();
@@ -878,7 +895,7 @@ function App() {
     } else if (activeTab === "activity") {
       content = currentArtifacts.activity_diagram_mermaid;
     } else if (activeTab === "dfd") {
-      content = currentArtifacts.dfd_mermaid;
+      content = currentArtifacts[DFD_KEYS[dfdLevel]];
     } else if (activeTab === "sql") {
       content = currentArtifacts.sql_schema;
     } else if (activeTab === "architecture") {
@@ -893,37 +910,41 @@ function App() {
     }
   };
 
-  // ── PDF exports ──────────────────────────────────────────────────
-  const handleExportSRSPDF = () => {
-    if (!currentArtifacts?.srs) {
-      showToast("No SRS data to export", "err");
-      return;
-    }
-    exportSRSAsPDF(currentArtifacts.srs, projectTitle);
-    showToast("PDF print dialog opened — choose \"Save as PDF\"", "ok");
-  };
+  // Close the Export menu on an outside click or Escape.
+  useEffect(() => {
+    if (!exportOpen) return undefined;
+    const onDown = (e) => { if (!e.target.closest(".export-menu")) setExportOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape") setExportOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [exportOpen]);
 
-  const handleExportAllPDF = async () => {
+  // ── Document download (Word / PDF / HTML) ────────────────────────
+  const handleExport = async (format, scope = "all") => {
+    setExportOpen(false);
     if (!currentArtifacts) {
-      showToast("No artifacts to export", "err");
+      showToast("Nothing to download yet", "err");
       return;
     }
-    showToast("Generating PDF report...", "ok");
+    setExporting(true);
     try {
-      await exportAllAsPDF(currentArtifacts, projectTitle);
-      showToast("PDF print dialog opened — choose \"Save as PDF\"", "ok");
+      await exportDocument(currentArtifacts, projectTitle, format, scope);
+      showToast(format === "pdf" ? "Opened the print preview: choose “Save as PDF”" : "Download started", "ok");
     } catch (e) {
       console.error(e);
-      showToast("Failed to generate PDF diagrams", "err");
+      showToast(e.message || "Could not create the document", "err");
+    } finally {
+      setExporting(false);
     }
   };
 
   const handleDownloadArtifact = () => {
     if (!currentArtifacts) return;
 
-    // SRS → export as PDF directly
+    // SRS tab → the SRS as an editable Word document
     if (activeTab === "srs" && currentArtifacts.srs) {
-      handleExportSRSPDF();
+      handleExport("docx", "srs");
       return;
     }
 
@@ -956,8 +977,8 @@ function App() {
       filename += "_activity_diagram";
       ext = "mmd";
     } else if (activeTab === "dfd") {
-      content = currentArtifacts.dfd_mermaid;
-      filename += "_dfd";
+      content = currentArtifacts[DFD_KEYS[dfdLevel]];
+      filename += `_dfd_level${dfdLevel}`;
       ext = "mmd";
     } else if (activeTab === "sql") {
       content = currentArtifacts.sql_schema;
@@ -1288,20 +1309,15 @@ function App() {
                   </div>
                   {m.withChips && currentArtifacts && (
                     <div className="artifact-chips">
-                      <div className="artifact-chip" onClick={() => { setActiveTab("srs"); setMobileActiveView("artifacts"); }}>
-                        <span className="artifact-chip-dot"></span>📄 SRS
-                      </div>
-                      {currentArtifacts.architecture_mermaid && (
-                        <div className="artifact-chip" onClick={() => { setActiveTab("architecture"); setMobileActiveView("artifacts"); }}>
-                          <span className="artifact-chip-dot"></span>🏗 Architecture
+                      {[
+                        ["srs", "📄 SRS"], ["architecture", "🏗 Architecture"],
+                        [["erd", "class", "usecase", "sequence", "activity", "flowchart", "dfd"].find((t) => hasTab(currentArtifacts, t)), "◈ Diagrams"],
+                        ["sql", "🗄️ SQL Schema"],
+                      ].filter(([tab]) => tab && hasTab(currentArtifacts, tab)).map(([tab, label]) => (
+                        <div key={label} className="artifact-chip" onClick={() => { setActiveTab(tab); setMobileActiveView("artifacts"); }}>
+                          <span className="artifact-chip-dot"></span>{label}
                         </div>
-                      )}
-                      <div className="artifact-chip" onClick={() => { setActiveTab("erd"); setMobileActiveView("artifacts"); }}>
-                        <span className="artifact-chip-dot"></span>◈ Diagrams
-                      </div>
-                      <div className="artifact-chip" onClick={() => { setActiveTab("sql"); setMobileActiveView("artifacts"); }}>
-                        <span className="artifact-chip-dot"></span>🗄️ SQL Schema
-                      </div>
+                      ))}
                       {m.undoToVersion && (
                         <div className="artifact-chip" onClick={() => handleUndo(m.undoToVersion)} title={`Restore version ${m.undoToVersion}`}>
                           ↶ Undo this change
@@ -1317,6 +1333,9 @@ function App() {
         </div>
 
         <div className="chat-input-wrap" style={{ paddingTop: 0 }}>
+          {!currentProjectId && (
+            <GenerateOptions value={genOptions} onChange={setGenOptions} disabled={loading} />
+          )}
           <div className="chat-input-box">
             <textarea
               ref={textareaRef}
@@ -1410,23 +1429,32 @@ function App() {
                   Copy
                 </button>
                 {/* Download current tab (SRS → PDF, others → text file) */}
-                <button className="action-btn" onClick={handleDownloadArtifact} title={activeTab === 'srs' ? 'Download SRS as PDF' : 'Download file'}>
+                <button className="action-btn" onClick={handleDownloadArtifact} title={activeTab === 'srs' ? 'Download the SRS as a Word document' : 'Download this diagram/file'}>
                   <svg viewBox="0 0 24 24">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                     <polyline points="7 10 12 15 17 10" />
                     <line x1="12" y1="15" x2="12" y2="3" />
                   </svg>
-                  {activeTab === 'srs' ? 'PDF' : 'Download'}
+                  {activeTab === 'srs' ? 'SRS .docx' : 'Download'}
                 </button>
-                {/* Export everything as one PDF */}
-                <button
-                  className="action-btn"
-                  onClick={handleExportAllPDF}
-                  title="Export all artifacts (SRS + Diagrams + SQL) as one PDF"
-                  style={{ whiteSpace: 'nowrap' }}
-                >
-                  📄 All PDF
-                </button>
+                {/* Whole design document: Word / PDF / HTML */}
+                <div className="export-menu">
+                  <button className="action-btn export-btn" onClick={() => setExportOpen((o) => !o)} disabled={exporting}
+                    aria-haspopup="menu" aria-expanded={exportOpen} title="Download the full design document">
+                    {exporting ? "Preparing…" : "📄 Export ▾"}
+                  </button>
+                  {exportOpen && (
+                    <div className="export-dropdown" role="menu">
+                      <div className="export-dropdown-title">Full design document</div>
+                      {FORMATS.map((f) => (
+                        <button key={f.id} role="menuitem" className="export-item" onClick={() => handleExport(f.id)}>
+                          <span className="export-item-label">{f.label}{f.id === "docx" && <span className="export-badge">Recommended</span>}</span>
+                          <span className="export-item-hint">{f.hint}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </>
             )}
             {loading && <span className="spin" />}
@@ -1446,27 +1474,23 @@ function App() {
         ) : (
           <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
             <div className="tab-bar">
-              <button className={`tab-btn ${activeTab === "srs" ? "active" : ''}`} onClick={() => setActiveTab("srs")}>SRS</button>
-              {currentArtifacts.architecture_mermaid && (
-                <button className={`tab-btn ${activeTab === "architecture" ? "active" : ''}`} onClick={() => setActiveTab("architecture")}>Architecture</button>
-              )}
-              <button className={`tab-btn ${activeTab === "erd" ? "active" : ''}`} onClick={() => setActiveTab("erd")}>ERD</button>
-              <button className={`tab-btn ${activeTab === "class" ? "active" : ''}`} onClick={() => setActiveTab("class")}>Class</button>
-              <button className={`tab-btn ${activeTab === "sequence" ? "active" : ''}`} onClick={() => setActiveTab("sequence")}>Sequence</button>
-              {currentArtifacts.flowchart_mermaid && (
-                <button className={`tab-btn ${activeTab === "flowchart" ? "active" : ''}`} onClick={() => setActiveTab("flowchart")}>Flowchart</button>
-              )}
-              {currentArtifacts.use_case_diagram_mermaid && (
-                <button className={`tab-btn ${activeTab === "usecase" ? "active" : ''}`} onClick={() => setActiveTab("usecase")}>Use Case</button>
-              )}
-              {currentArtifacts.activity_diagram_mermaid && (
-                <button className={`tab-btn ${activeTab === "activity" ? "active" : ''}`} onClick={() => setActiveTab("activity")}>Activity</button>
-              )}
-              {currentArtifacts.dfd_mermaid && (
-                <button className={`tab-btn ${activeTab === "dfd" ? "active" : ''}`} onClick={() => setActiveTab("dfd")}>DFD</button>
-              )}
-              <button className={`tab-btn ${activeTab === "sql" ? "active" : ''}`} onClick={() => setActiveTab("sql")}>SQL</button>
+              {[
+                ["srs", "SRS"], ["architecture", "Architecture"], ["erd", "ERD"], ["class", "Class"],
+                ["usecase", "Use Case"], ["sequence", "Sequence"], ["activity", "Activity"],
+                ["flowchart", "Flowchart"], ["dfd", "DFD"], ["sql", "SQL"],
+              ].filter(([tab]) => hasTab(currentArtifacts, tab)).map(([tab, label]) => (
+                <button key={tab} className={`tab-btn ${activeTab === tab ? "active" : ''}`} onClick={() => setActiveTab(tab)}>{label}</button>
+              ))}
             </div>
+            {activeTab === "dfd" && dfdLevels(currentArtifacts).length > 1 && (
+              <div className="dfd-levels" role="tablist" aria-label="DFD level">
+                {dfdLevels(currentArtifacts).map((l) => (
+                  <button key={l} role="tab" aria-selected={dfdLevel === l} className={dfdLevel === l ? "active" : ""} onClick={() => setDfdLevel(l)}>
+                    Level {l}{l === 0 ? " · Context" : ""}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* Diagram tabs: no padding — dv-root fills the full height */}
             {(activeTab === "architecture" || activeTab === "erd" || activeTab === "class" || activeTab === "sequence" || activeTab === "flowchart" || activeTab === "usecase" || activeTab === "activity" || activeTab === "dfd") && (
@@ -1478,7 +1502,11 @@ function App() {
                 {activeTab === "flowchart" && <DiagramView code={currentArtifacts.flowchart_mermaid} title="System Flowchart" onUpdateCode={(c) => updateLocalArtifact('flowchart_mermaid', c)} />}
                 {activeTab === "usecase" && <DiagramView code={currentArtifacts.use_case_diagram_mermaid} title="Use Case Diagram" onUpdateCode={(c) => updateLocalArtifact('use_case_diagram_mermaid', c)} />}
                 {activeTab === "activity" && <DiagramView code={currentArtifacts.activity_diagram_mermaid} title="Activity Diagram" onUpdateCode={(c) => updateLocalArtifact('activity_diagram_mermaid', c)} />}
-                {activeTab === "dfd" && <DiagramView code={currentArtifacts.dfd_mermaid} title="Data Flow Diagram (DFD)" onUpdateCode={(c) => updateLocalArtifact('dfd_mermaid', c)} />}
+                {activeTab === "dfd" && currentArtifacts[DFD_KEYS[dfdLevel]] && (
+                  <DiagramView key={`dfd-${dfdLevel}`} code={currentArtifacts[DFD_KEYS[dfdLevel]]}
+                    title={`Data Flow Diagram — Level ${dfdLevel}${dfdLevel === 0 ? " (Context)" : ""}`}
+                    onUpdateCode={(c) => updateLocalArtifact(DFD_KEYS[dfdLevel], c)} />
+                )}
               </div>
             )}
 

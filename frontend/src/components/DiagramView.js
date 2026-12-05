@@ -14,7 +14,7 @@ mermaid.initialize({
    Helper: sanitize Mermaid code before rendering
    Fixes common LLM-generated syntax errors.
    ──────────────────────────────────────────────── */
-function sanitizeMermaid(code) {
+export function sanitizeMermaid(code) {
   if (!code) return code;
 
   let lines = code.split("\n");
@@ -37,6 +37,10 @@ function sanitizeMermaid(code) {
     }
 
     if (isFlowchart) {
+      // Spaces inside shape brackets break Mermaid: [( "D1 Books" )] -> [("D1 Books")]
+      line = line.replace(/(\[\(|\(\(|\[\[|\(\[|\[\/|\{\{|\[|\(|\{)\s+"/g, '$1"')
+        .replace(/"\s+(\)\]|\)\)|\]\]|\]\)|\/\]|\}\}|\]|\)|\})/g, '"$1');
+
       // Fix actor declarations: actor Client("(Client")) -> Client(("Client"))
       if (/^\s*actor\s+/i.test(line)) {
         const match = line.match(/^\s*actor\s+(\w+)\s*(.*)$/i);

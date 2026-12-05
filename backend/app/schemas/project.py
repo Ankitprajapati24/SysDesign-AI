@@ -11,6 +11,7 @@ ALLOWED_ARTIFACT_TYPES = {
     "flowchart_mermaid", "use_case_diagram_mermaid", "activity_diagram_mermaid",
     "dfd_mermaid", "sql_schema", "design_model",
     "architecture_mermaid",
+    "dfd_level0_mermaid", "dfd_level2_mermaid", "generation_options",
 }
 
 

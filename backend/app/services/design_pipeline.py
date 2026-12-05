@@ -1,6 +1,7 @@
 """LLM -> DesignModel -> rendered artifacts, plus persistence with versions."""
 import json
 import logging
+import re
 from typing import Callable, Dict, List, Optional, Tuple
 
 from pydantic import ValidationError
@@ -9,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.db_models.project import GeneratedArtifact, Project, ProjectVersion
 from backend.app.services.design_model import DesignModel, normalise, traceability_gaps
+from backend.app.services.generation_options import GenerationOptions
 from backend.app.services.gemini import call_gemini
 from backend.app.services.groq import call_groq
 from backend.app.services.parser import parse_response
@@ -16,17 +18,10 @@ from backend.app.services.renderers import render_all
 
 logger = logging.getLogger("designdoc")
 
-# Diagrams that are still written by the LLM (they describe behaviour, which
-# the model does not capture yet) and the keyword each must start with.
-BEHAVIOUR_DIAGRAMS = {
-    "sequence_diagram_mermaid": ("sequenceDiagram",),
-    "flowchart_mermaid": ("flowchart", "graph"),
-    "activity_diagram_mermaid": ("flowchart", "graph"),
-    "dfd_mermaid": ("flowchart", "graph"),
-}
-JSON_ARTIFACTS = ("srs", "design_model")
+JSON_ARTIFACTS = ("srs", "design_model", "generation_options")
 
 PROVIDERS = (("Gemini", call_gemini), ("Groq", call_groq))
+DEFAULT_OPTIONS = GenerationOptions()
 
 
 class GenerationFailed(Exception):
@@ -53,9 +48,21 @@ def _validation_message(e: ValidationError) -> str:
     return "invalid model: " + "; ".join(parts)
 
 
-def build_from_llm_output(raw: str) -> GenerationResult:
-    """Parse, validate, repair and render. Raises ValueError with a message
-    short enough to feed back to the LLM on retry."""
+# Spaces between a shape bracket and its quoted label break Mermaid:
+# d1[( "D1 Books" )] -> d1[("D1 Books")]. LLMs write this often in DFDs.
+_OPEN_SPACE = re.compile(r'(\[\(|\(\(|\[\[|\(\[|\[/|\{\{|\[|\(|\{)\s+"')
+_CLOSE_SPACE = re.compile(r'"\s+(\)\]|\)\)|\]\]|\]\)|/\]|\}\}|\]|\)|\})')
+
+
+def tidy_mermaid(code: str) -> str:
+    if not code.lstrip().startswith(("flowchart", "graph")):
+        return code
+    return _CLOSE_SPACE.sub(r'"\1', _OPEN_SPACE.sub(r'\1"', code))
+
+
+def build_from_llm_output(raw: str, options: GenerationOptions = DEFAULT_OPTIONS) -> GenerationResult:
+    """Parse, validate, repair and render only what `options` asks for.
+    Raises ValueError with a message short enough to feed back to the LLM."""
     data = parse_response(raw)
     if not isinstance(data, dict) or not isinstance(data.get("model"), dict):
         raise ValueError('the JSON must contain a "model" object')
@@ -73,15 +80,18 @@ def build_from_llm_output(raw: str) -> GenerationResult:
         raise ValueError("model.components needs at least 3 items connected by model.connections")
 
     behaviour = {}
-    for key, starts in BEHAVIOUR_DIAGRAMS.items():
+    for key, starts in options.ai_diagrams().items():
         code = data.get(key)
         if not isinstance(code, str) or not code.strip().startswith(starts) or "```" in code:
             raise ValueError(f'{key} must be raw Mermaid starting with "{starts[0]}"')
-        behaviour[key] = code.strip()
+        behaviour[key] = tidy_mermaid(code.strip())
 
-    artifacts = render_all(model, traceability_gaps(model))
+    artifacts = render_all(model, traceability_gaps(model), options.srs_standard)
     artifacts.update(behaviour)
     artifacts["design_model"] = model.model_dump()
+    artifacts["generation_options"] = options.model_dump()
+    keep = options.kept_keys()
+    artifacts = {k: v for k, v in artifacts.items() if k in keep}
 
     summary = data.get("change_summary") or []
     if not isinstance(summary, list):
@@ -89,7 +99,7 @@ def build_from_llm_output(raw: str) -> GenerationResult:
     return GenerationResult(artifacts, model, warnings, [str(s) for s in summary][:20])
 
 
-def run_llm(build_prompt: Callable[[str], str]) -> GenerationResult:
+def run_llm(build_prompt: Callable[[str], str], options: GenerationOptions = DEFAULT_OPTIONS) -> GenerationResult:
     """Try each provider twice. The second attempt tells the LLM what was
     wrong with the first. Quota errors skip straight to the next provider."""
     errors = []
@@ -98,7 +108,7 @@ def run_llm(build_prompt: Callable[[str], str]) -> GenerationResult:
         for attempt in (1, 2):
             try:
                 logger.info(f"Design generation with {name} (attempt {attempt})")
-                result = build_from_llm_output(call(build_prompt(previous_error)))
+                result = build_from_llm_output(call(build_prompt(previous_error)), options)
                 if result.warnings:
                     logger.info(f"Model repaired: {result.warnings}")
                 return result
