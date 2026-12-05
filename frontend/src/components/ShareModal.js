@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { API_BASE } from '../config';
+import { apiFetch } from '../utils/api';
 import { copyToClipboard } from '../utils/clipboard';
 
 export default function ShareModal({ projectId, isOpen, onClose, token, onToast }) {
@@ -19,14 +20,14 @@ export default function ShareModal({ projectId, isOpen, onClose, token, onToast 
       const headers = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
-      const res = await fetch(`${API_BASE}/api/projects/${projectId}/share`, { headers });
+      const res = await apiFetch(`${API_BASE}/api/projects/${projectId}/share`, { headers });
       const r = await res.json();
       
       if (r.success && r.data) {
         setShareData(r.data);
       } else {
         // Create new share link if none exists
-        const createRes = await fetch(`${API_BASE}/api/projects/${projectId}/share`, {
+        const createRes = await apiFetch(`${API_BASE}/api/projects/${projectId}/share`, {
           method: 'POST',
           headers
         });
@@ -59,7 +60,7 @@ export default function ShareModal({ projectId, isOpen, onClose, token, onToast 
       const headers = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
-      const res = await fetch(`${API_BASE}/api/projects/${projectId}/share`, {
+      const res = await apiFetch(`${API_BASE}/api/projects/${projectId}/share`, {
         method: 'DELETE',
         headers
       });

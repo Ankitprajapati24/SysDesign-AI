@@ -2396,3 +2396,31 @@ body.dark .donts-card .guideline-card-header {
 .scale-card-value { font-size: 18px; font-weight: 700; color: var(--accent); }
 .scale-card-metric { font-size: 12px; font-weight: 600; margin-top: 2px; }
 .scale-card-why { font-size: 11.5px; color: var(--text-sec); margin-top: 4px; }
+
+/* Auth: forgot / reset password */
+.auth-forgot-link {
+  align-self: flex-end;
+  background: none;
+  border: 0;
+  padding: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--accent);
+  cursor: pointer;
+  font-family: inherit;
+}
+.auth-forgot-link:hover { text-decoration: underline; }
+.auth-input-hint { font-size: 12px; color: var(--text-ter); margin-top: 4px; }
+.auth-notice-msg {
+  font-size: 13.5px;
+  line-height: 1.5;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border2);
+  background: var(--accent-light);
+  color: var(--text);
+  margin-bottom: 8px;
+}
+
+/* Usage meter under the chat input */
+.usage-meter { font-size: 11.5px; color: var(--text-ter); padding: 4px 4px 0; text-align: right; }
+.usage-meter.low { color: var(--danger); }

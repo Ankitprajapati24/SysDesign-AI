@@ -5,6 +5,7 @@ import { exportSRSAsPDF, exportAllAsPDF } from "./utils/pdfExport";
 import Auth from "./components/Auth";
 import Sidebar from "./components/Sidebar";
 import ShareModal from "./components/ShareModal";
+import { apiFetch, onSessionEvents, renewSession, session } from "./utils/api";
 import ShareViewer from "./components/ShareViewer";
 import AdminPanel from "./components/AdminPanel";
 import SRSView from "./components/SRSView";
@@ -14,6 +15,14 @@ import Landing from "./components/Landing";
 import ArtifactLoading from "./components/ArtifactLoading";
 import Logo from "./components/Logo";
 import "./App.css";
+
+const AUTH_PATHS = {
+  "/login": "login",
+  "/signup": "register",
+  "/forgot-password": "forgot",
+  "/reset-password": "reset",
+};
+const MODE_PATHS = { login: "/login", register: "/signup", forgot: "/forgot-password", reset: "/reset-password" };
 
 function App() {
   // App views: 'loading' | 'landing' | 'auth' | 'workspace' | 'admin' | 'share'
@@ -36,6 +45,7 @@ function App() {
 
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [shareToken, setShareToken] = useState(null);
+  const [usage, setUsage] = useState(null);
 
   const [isConvertModalOpen, setIsConvertModalOpen] = useState(false);
   const [convertEmail, setConvertEmail] = useState("");
@@ -108,81 +118,121 @@ function App() {
     }
   }, [inputText]);
 
-  // Boot: Check for share links or auto-refresh session cookies
-  useEffect(() => {
-    const path = window.location.pathname;
+  // ── Routing ───────────────────────────────────────────────────────
+  // Real URLs: /, /login, /signup, /forgot-password, /reset-password,
+  // /app, /admin, /share/<token>. Netlify serves index.html for all of them.
+  const userRef = useRef(null);
+
+  const routeTo = (path) => {
+    const current = userRef.current;
     if (path.startsWith("/share/")) {
-      const parts = path.split("/");
-      const sToken = parts[parts.length - 1];
+      const sToken = path.split("/").filter(Boolean)[1];
       if (sToken) {
         setShareToken(sToken);
         setView("share");
         return;
       }
     }
-
-    const tryRefresh = async () => {
-      const localAccess = localStorage.getItem("archflow_access_token");
-      const localRefresh = localStorage.getItem("archflow_refresh_token");
-
-      if (localAccess) {
-        try {
-          const meRes = await fetch(`${API_BASE}/api/auth/me`, {
-            headers: { Authorization: `Bearer ${localAccess}` }
-          });
-          if (meRes.ok) {
-            const loggedInUser = await meRes.json();
-            if (loggedInUser && loggedInUser.email) {
-              handleAuthSuccess(localAccess, loggedInUser, localRefresh);
-              return;
-            }
-          }
-        } catch (err) {
-          console.warn("Verifying access token failed, trying refresh token", err);
-        }
+    const authMode = AUTH_PATHS[path];
+    if (authMode) {
+      if (current && (authMode === "login" || authMode === "register")) {
+        navigate("/app", { replace: true });
+        return;
       }
-
-      if (localRefresh) {
-        try {
-          const res = await fetch(`${API_BASE}/api/auth/refresh`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ refresh_token: localRefresh })
-          });
-          const d = await res.json();
-          if (d.access_token) {
-            const meRes = await fetch(`${API_BASE}/api/auth/me`, {
-              headers: { Authorization: `Bearer ${d.access_token}` }
-            });
-            const loggedInUser = await meRes.json();
-            handleAuthSuccess(d.access_token, loggedInUser, d.refresh_token);
-            return;
-          }
-        } catch (err) {
-          console.warn("Refresh token call failed", err);
-        }
+      setAuthMode(authMode);
+      setView("auth");
+      return;
+    }
+    if (path === "/app" || path === "/admin") {
+      if (!current) {
+        navigate("/login", { replace: true });
+        return;
       }
+      if (path === "/admin" && current.role !== "admin") {
+        navigate("/app", { replace: true });
+        return;
+      }
+      setView(path === "/admin" ? "admin" : "workspace");
+      return;
+    }
+    if (current) {
+      navigate("/app", { replace: true });
+      return;
+    }
+    if (path !== "/") window.history.replaceState({}, "", "/");
+    setView("landing");
+  };
 
+  const navigate = (path, { replace = false } = {}) => {
+    if (window.location.pathname !== path) {
+      window.history[replace ? "replaceState" : "pushState"]({}, "", path);
+    }
+    routeTo(path);
+  };
+
+  useEffect(() => {
+    const onPop = () => routeTo(window.location.pathname);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Session ───────────────────────────────────────────────────────
+  const clearSessionState = () => {
+    session.clear();
+    userRef.current = null;
+    setToken("");
+    setUser(null);
+    setUsage(null);
+    setProjects([]);
+    setCurrentProjectId(null);
+    setCurrentArtifacts(null);
+    setMessages([]);
+  };
+
+  useEffect(() => {
+    onSessionEvents({
+      renewed: (access) => setToken(access),
+      expired: () => {
+        if (!userRef.current) return;
+        clearSessionState();
+        showToast("Your session has expired. Please sign in again.", "err");
+        navigate("/login", { replace: true });
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Boot: restore the saved session, then show the page for the current URL.
+  useEffect(() => {
+    const path = window.location.pathname;
+    if (path.startsWith("/share/")) {
+      routeTo(path);
+      return;
+    }
+    const fetchMe = async () => {
+      const res = await fetch(`${API_BASE}/api/auth/me`, {
+        headers: { Authorization: `Bearer ${session.access()}` },
+      });
+      return res.ok ? res.json() : null;
+    };
+    const restore = async () => {
+      let me = null;
       try {
-        const res = await fetch(`${API_BASE}/api/auth/refresh`, {
-          method: "POST",
-          credentials: "include"
-        });
-        const d = await res.json();
-        if (d.access_token) {
-          const meRes = await fetch(`${API_BASE}/api/auth/me`, {
-            headers: { Authorization: `Bearer ${d.access_token}` }
-          });
-          const loggedInUser = await meRes.json();
-          handleAuthSuccess(d.access_token, loggedInUser, d.refresh_token);
-        } else {
-          setView("landing");
-        }
-      } catch (err) {
-        setView("landing");
+        if (session.access()) me = await fetchMe();
+        if (!me && session.refresh() && (await renewSession())) me = await fetchMe();
+      } catch {
+        me = null;
+      }
+      if (me && me.email) {
+        handleAuthSuccess(session.access(), me, "", { goTo: path });
+      } else {
+        session.clear();
+        routeTo(path);
       }
     };
-    tryRefresh();
+    restore();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const showToast = (message, type = "ok") => {
@@ -195,7 +245,7 @@ function App() {
 
   const loadProjects = async (authToken) => {
     try {
-      const res = await fetch(`${API_BASE}/api/projects/`, {
+      const res = await apiFetch(`${API_BASE}/api/projects/`, {
         headers: { Authorization: `Bearer ${authToken || token}` }
       });
       const data = await res.json();
@@ -207,37 +257,37 @@ function App() {
     }
   };
 
-  const handleAuthSuccess = (accessToken, loggedInUser, refreshToken = "") => {
+  const handleAuthSuccess = (accessToken, loggedInUser, refreshToken = "", { goTo = "/app" } = {}) => {
+    session.save(accessToken, refreshToken);
+    userRef.current = loggedInUser;
     setToken(accessToken);
     setUser(loggedInUser);
-    setView("workspace");
-
-    localStorage.setItem("archflow_access_token", accessToken);
-    if (refreshToken) {
-      localStorage.setItem("archflow_refresh_token", refreshToken);
-    }
-
     loadProjects(accessToken);
+    loadUsage();
+    // After login from /login or /signup, open the workspace; on page load keep the URL.
+    navigate(AUTH_PATHS[goTo] || goTo === "/" ? "/app" : goTo, { replace: true });
+  };
+
+  const loadUsage = async () => {
+    try {
+      const res = await apiFetch(`${API_BASE}/api/auth/usage`);
+      if (res.ok) setUsage(await res.json());
+    } catch { }
   };
 
   const handleLogout = async () => {
+    const refresh = session.refresh();
     try {
+      // Revoke the refresh token on the server, so the session really ends.
       await fetch(`${API_BASE}/api/auth/logout`, {
         method: "POST",
-        credentials: "include"
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ refresh_token: refresh || null }),
       });
     } catch { }
-    setToken("");
-    setUser(null);
-    setProjects([]);
-    setCurrentProjectId(null);
-    setCurrentArtifacts(null);
-    setMessages([]);
-
-    localStorage.removeItem("archflow_access_token");
-    localStorage.removeItem("archflow_refresh_token");
-
-    setView("landing");
+    clearSessionState();
+    navigate("/login", { replace: true });
   };
 
   const handleGuestLogin = async (name) => {
@@ -258,7 +308,7 @@ function App() {
         handleAuthSuccess(d.access_token, loggedInUser, d.refresh_token);
         showToast(`Logged in as Guest: ${cleanName}!`, "ok");
       } else {
-        showToast("Failed to initiate guest session", "err");
+        showToast(d.detail || "Failed to initiate guest session", "err");
         setView("auth");
       }
     } catch (err) {
@@ -276,7 +326,7 @@ function App() {
     setConvertError("");
     setConvertLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/auth/convert`, {
+      const res = await apiFetch(`${API_BASE}/api/auth/convert`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -287,7 +337,12 @@ function App() {
       const d = await res.json();
       if (res.ok) {
         showToast("Account upgraded successfully!", "ok");
-        setUser(prev => ({ ...prev, role: "user", email: convertEmail }));
+        setUser(prev => {
+          const upgraded = { ...prev, role: "user", email: convertEmail };
+          userRef.current = upgraded;
+          return upgraded;
+        });
+        loadUsage();
         setIsConvertModalOpen(false);
         setConvertEmail("");
         setConvertPassword("");
@@ -354,7 +409,7 @@ function App() {
   const handleDeleteProject = async (id) => {
     if (!window.confirm("Delete this project permanently?")) return;
     try {
-      const res = await fetch(`${API_BASE}/api/projects/${id}`, {
+      const res = await apiFetch(`${API_BASE}/api/projects/${id}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -364,6 +419,7 @@ function App() {
           handleNewProject();
         }
         loadProjects();
+        loadUsage();
       } else {
         const d = await res.json();
         throw new Error(d.detail || "Failed to delete");
@@ -375,7 +431,7 @@ function App() {
 
   const handleRenameProject = async (id, newTitle) => {
     try {
-      const res = await fetch(`${API_BASE}/api/projects/${id}`, {
+      const res = await apiFetch(`${API_BASE}/api/projects/${id}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -418,7 +474,7 @@ function App() {
         };
       });
 
-      const res = await fetch(`${API_BASE}/api/projects/${currentProjectId}`, {
+      const res = await apiFetch(`${API_BASE}/api/projects/${currentProjectId}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -462,7 +518,7 @@ function App() {
     setMessages(prev => [...prev, { id: Date.now() + "-user", role: "user", text: instruction }]);
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/projects/${currentProjectId}/edit`, {
+      const res = await apiFetch(`${API_BASE}/api/projects/${currentProjectId}/edit`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ instruction })
@@ -490,6 +546,7 @@ function App() {
         }
       ]);
       loadProjects();
+      loadUsage();
     } catch (err) {
       setMessages(prev => [
         ...prev,
@@ -502,7 +559,7 @@ function App() {
 
   const handleUndo = async (version) => {
     try {
-      const res = await fetch(`${API_BASE}/api/projects/${currentProjectId}/versions/${version}/restore`, {
+      const res = await apiFetch(`${API_BASE}/api/projects/${currentProjectId}/versions/${version}/restore`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -532,7 +589,7 @@ function App() {
     setLoading(true);
 
     try {
-      const res = await fetch(`${API_BASE}/api/generate`, {
+      const res = await apiFetch(`${API_BASE}/api/generate`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -567,6 +624,7 @@ function App() {
 
       // Automatically reload projects sidebar so new auto-saved project appears
       loadProjects();
+      loadUsage();
       if (result["Project ID"]) {
         setCurrentProjectId(result["Project ID"]);
       }
@@ -737,8 +795,7 @@ function App() {
             if (mode === "guest") {
               handleGuestLogin();
             } else {
-              setAuthMode(mode || "login");
-              setView("auth");
+              navigate(MODE_PATHS[mode] || "/login");
             }
           }}
           brandName="ArchFlow"
@@ -762,7 +819,8 @@ function App() {
         <Auth
           onAuthSuccess={handleAuthSuccess}
           initialMode={authMode}
-          onGoBack={() => setView("landing")}
+          onModeChange={(mode) => navigate(MODE_PATHS[mode] || "/login")}
+          onGoBack={() => navigate("/")}
           colorMode={colorMode}
           onToggleTheme={() => setColorMode(colorMode === 'dark' ? 'light' : 'dark')}
           onGuestLogin={handleGuestLogin}
@@ -787,7 +845,7 @@ function App() {
       <>
         <AdminPanel
           token={token}
-          onCloseAdmin={() => setView("workspace")}
+          onCloseAdmin={() => navigate("/app")}
           onToast={showToast}
         />
         <div className="toast-container">
@@ -816,7 +874,7 @@ function App() {
         onNewProject={handleNewProject}
         onDeleteProject={handleDeleteProject}
         onRenameProject={handleRenameProject}
-        onViewAdmin={() => setView("admin")}
+        onViewAdmin={() => navigate("/admin")}
         onLogout={handleLogout}
         accent={accent}
         setAccent={setAccent}
@@ -1033,6 +1091,13 @@ function App() {
               </svg>
             </button>
           </div>
+          {usage && usage.ai_limit != null && (
+            <div className={`usage-meter ${usage.ai_limit - usage.ai_used <= 1 ? "low" : ""}`}>
+              {Math.max(usage.ai_limit - usage.ai_used, 0)} of {usage.ai_limit} AI requests left today
+              {" · "}{usage.projects}/{usage.project_limit} projects
+              {user?.role === "guest" && " · sign up for more"}
+            </div>
+          )}
         </div>
       </div>
 

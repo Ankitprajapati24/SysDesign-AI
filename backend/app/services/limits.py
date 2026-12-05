@@ -1,0 +1,78 @@
+"""Per-account limits: daily AI calls and number of projects."""
+from datetime import datetime, timedelta
+from typing import Optional
+
+from fastapi import HTTPException
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from backend.app.core.config import settings
+from backend.app.db_models.project import Project
+from backend.app.db_models.user import UsageEvent, User
+
+WINDOW = timedelta(hours=24)
+
+
+def ai_limit(user: User) -> Optional[int]:
+    if user.role == "admin":
+        return None
+    return settings.DAILY_AI_LIMIT_GUEST if user.role == "guest" else settings.DAILY_AI_LIMIT_USER
+
+
+def project_limit(user: User) -> Optional[int]:
+    if user.role == "admin":
+        return None
+    return settings.MAX_PROJECTS_GUEST if user.role == "guest" else settings.MAX_PROJECTS_USER
+
+
+def _window_events(db: Session, user: User):
+    since = datetime.utcnow() - WINDOW
+    return db.query(UsageEvent).filter(UsageEvent.user_id == user.id, UsageEvent.created_at >= since)
+
+
+def usage(db: Session, user: User) -> dict:
+    events = _window_events(db, user)
+    used = events.count()
+    oldest = events.with_entities(func.min(UsageEvent.created_at)).scalar()
+    projects = db.query(Project).filter(Project.user_id == user.id).count()
+    return {
+        "role": user.role,
+        "ai_used": used,
+        "ai_limit": ai_limit(user),
+        "ai_resets_at": (oldest + WINDOW).isoformat() + "Z" if oldest else None,
+        "projects": projects,
+        "project_limit": project_limit(user),
+    }
+
+
+def _guest_hint(user: User) -> str:
+    return " Sign up for a free account to get more." if user.role == "guest" else ""
+
+
+def check_ai(db: Session, user: User) -> None:
+    limit = ai_limit(user)
+    if limit is None:
+        return
+    if _window_events(db, user).count() >= limit:
+        raise HTTPException(
+            status_code=429,
+            detail=f"You have used all {limit} AI designs and edits for today. "
+                   f"The limit resets 24 hours after each use.{_guest_hint(user)}",
+        )
+
+
+def record_ai(db: Session, user: User, kind: str) -> None:
+    db.add(UsageEvent(user_id=user.id, kind=kind))
+    db.commit()
+
+
+def check_new_project(db: Session, user: User) -> None:
+    limit = project_limit(user)
+    if limit is None:
+        return
+    if db.query(Project).filter(Project.user_id == user.id).count() >= limit:
+        raise HTTPException(
+            status_code=403,
+            detail=f"You have reached the limit of {limit} projects. "
+                   f"Delete a project you no longer need to create a new one.{_guest_hint(user)}",
+        )

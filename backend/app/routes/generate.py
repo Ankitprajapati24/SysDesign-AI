@@ -14,6 +14,7 @@ from backend.app.db_models.project import ProjectVersion
 from backend.app.db_models.user import User
 from backend.app.schemas.generate import EditInput, ProjectInput
 from backend.app.services import design_pipeline as pipeline
+from backend.app.services import limits
 from backend.app.services.design_model import diff_models
 from backend.app.services.project_service import get_project
 from backend.app.services.prompt_builder import build_edit_prompt, build_main_prompt
@@ -69,7 +70,10 @@ def generate_artifacts(
     current_user: User = Depends(get_current_user),
 ):
     _enforce_generation_limits(request, current_user)
+    limits.check_new_project(db, current_user)
+    limits.check_ai(db, current_user)
     result = _run(lambda err: build_main_prompt(project.description, err))
+    limits.record_ai(db, current_user, "generate")
     try:
         saved, version = pipeline.create_project(db, current_user.id, project.description, result)
     except Exception:
@@ -99,6 +103,7 @@ def edit_project(
     the project's design model and re-render every artifact from it."""
     project = _owned_project(db, project_id, current_user)
     _enforce_generation_limits(request, current_user)
+    limits.check_ai(db, current_user)
 
     current = pipeline.load_artifacts(project)
     old_model = pipeline.load_model(current)
@@ -120,6 +125,7 @@ def edit_project(
         result = _run(lambda err: build_main_prompt(description, err))
         changes = ["Rebuilt this project with the new editable design model"]
 
+    limits.record_ai(db, current_user, "edit")
     summary_lines = result.summary or changes or ["No changes"]
     try:
         version = pipeline.save_snapshot(db, project, result.artifacts, "\n".join(

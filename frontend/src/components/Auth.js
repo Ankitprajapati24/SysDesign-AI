@@ -1,19 +1,104 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { API_BASE } from '../config';
 import Logo from './Logo';
 
-export default function Auth({ onAuthSuccess, initialMode = 'login', onGoBack, colorMode, onToggleTheme, onGuestLogin }) {
+export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChange, onGoBack, colorMode, onToggleTheme, onGuestLogin }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [mode, setMode] = useState(initialMode);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [guestNameInput, setGuestNameInput] = useState('');
+  const [notice, setNotice] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  // The reset token arrives in the URL; keep it in memory and remove it from
+  // the address bar so it is not left in history or shared by accident.
+  const [resetToken] = useState(() => new URLSearchParams(window.location.search).get('token') || '');
+
+  useEffect(() => {
+    if (resetToken && window.location.pathname === '/reset-password') {
+      window.history.replaceState({}, '', '/reset-password');
+    }
+  }, [resetToken]);
+
+  // The URL decides the mode (/login, /signup, /forgot-password, ...).
+  useEffect(() => {
+    setMode(initialMode);
+    setError('');
+    setNotice('');
+    setPassword('');
+    setConfirmPassword('');
+  }, [initialMode]);
+
+  const switchMode = (next) => {
+    setError('');
+    setNotice('');
+    if (next === 'guest' || !onModeChange) setMode(next);
+    else onModeChange(next);
+  };
+
+  const handleForgot = async (e) => {
+    e.preventDefault();
+    if (!email) {
+      setError('Please enter your email');
+      return;
+    }
+    setError('');
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(formatError(data, 'Could not send the reset link'));
+      setNotice(data.message);
+    } catch (err) {
+      setError(err.message || 'Server connection error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleReset = async (e) => {
+    e.preventDefault();
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match');
+      return;
+    }
+    setError('');
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: resetToken, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(formatError(data, 'Could not reset the password'));
+      setNotice(data.message);
+      setPassword('');
+      setConfirmPassword('');
+    } catch (err) {
+      setError(err.message || 'Server connection error');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!email || !password) {
       setError('Please fill in all fields');
+      return;
+    }
+    if (mode === 'register' && password.length < 8) {
+      setError('Password must be at least 8 characters');
       return;
     }
 
@@ -30,7 +115,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onGoBack, c
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.detail || data.message || 'Authentication failed');
+        throw new Error(formatError(data, 'Authentication failed'));
       }
 
       let authData = data;
@@ -168,7 +253,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onGoBack, c
           </div>
 
           {/* Tab Switcher */}
-          {mode !== 'guest' && (
+          {(mode === 'login' || mode === 'register') && (
             <div className="auth-mode-tabs" style={{ display: 'flex', borderBottom: '1px solid var(--border2, #21262d)', marginBottom: '20px' }}>
               <button
                 type="button"
@@ -185,7 +270,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onGoBack, c
                   fontSize: '14px',
                   transition: 'all 0.15s ease'
                 }}
-                onClick={() => { setMode('login'); setError(''); }}
+                onClick={() => switchMode('login')}
               >
                 Sign In
               </button>
@@ -204,7 +289,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onGoBack, c
                   fontSize: '14px',
                   transition: 'all 0.15s ease'
                 }}
-                onClick={() => { setMode('register'); setError(''); }}
+                onClick={() => switchMode('register')}
               >
                 Create Account
               </button>
@@ -214,16 +299,75 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onGoBack, c
           {/* Dynamic welcome header */}
           <div style={{ marginBottom: '20px', textAlign: 'center' }}>
             <h2 style={{ fontSize: '18px', fontWeight: '700', color: 'var(--text-main, #c9d1d9)', margin: '0 0 6px 0' }}>
-              {mode === 'guest' ? 'Continue as Guest' : mode === 'login' ? 'Welcome Back' : 'Get Started Free'}
+              {{ guest: 'Continue as Guest', login: 'Welcome Back', register: 'Get Started Free',
+                 forgot: 'Forgot your password?', reset: 'Choose a new password' }[mode]}
             </h2>
             <p style={{ fontSize: '13px', color: 'var(--text-sec, #8b949e)', margin: 0 }}>
-              {mode === 'guest'
-                ? 'Enter your name to start using ArchFlow instantly. No password required.'
-                : mode === 'login' ? 'Sign in to access your saved architecture designs' : 'Register in seconds to start building software specs'}
+              {{
+                guest: 'Enter your name to start using ArchFlow instantly. No password required.',
+                login: 'Sign in to access your saved architecture designs',
+                register: 'Register in seconds to start building software specs',
+                forgot: "Enter your account email and we'll send you a link to reset your password.",
+                reset: 'Enter a new password for your account.',
+              }[mode]}
             </p>
           </div>
 
-          {mode !== 'guest' ? (
+          {(mode === 'forgot' || mode === 'reset') ? (
+            <>
+              {notice ? (
+                <div className="auth-notice-msg" role="status">{notice}</div>
+              ) : mode === 'forgot' ? (
+                <form onSubmit={handleForgot} noValidate className="auth-form-el">
+                  <div className="auth-input-group">
+                    <label className="auth-input-label" htmlFor="auth-forgot-email">Email</label>
+                    <input id="auth-forgot-email" type="email" placeholder="you@example.com"
+                      className="auth-custom-input" value={email} onChange={(e) => setEmail(e.target.value)}
+                      disabled={loading} autoComplete="email" autoFocus required />
+                  </div>
+                  {error && <div className="auth-error-msg" role="alert">{error}</div>}
+                  <button type="submit" className="auth-submit-pill-btn" disabled={loading}>
+                    {loading ? 'Sending...' : 'Send reset link →'}
+                  </button>
+                </form>
+              ) : !resetToken ? (
+                <div className="auth-error-msg" role="alert">
+                  This reset link is incomplete. Please request a new one.
+                </div>
+              ) : (
+                <form onSubmit={handleReset} noValidate className="auth-form-el">
+                  <div className="auth-input-group">
+                    <label className="auth-input-label" htmlFor="auth-new-password">New password</label>
+                    <input id="auth-new-password" type="password" placeholder="At least 8 characters"
+                      className="auth-custom-input" value={password} onChange={(e) => setPassword(e.target.value)}
+                      disabled={loading} autoComplete="new-password" minLength={8} autoFocus required />
+                  </div>
+                  <div className="auth-input-group">
+                    <label className="auth-input-label" htmlFor="auth-confirm-password">Confirm new password</label>
+                    <input id="auth-confirm-password" type="password" placeholder="Repeat the password"
+                      className="auth-custom-input" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
+                      disabled={loading} autoComplete="new-password" required />
+                  </div>
+                  {error && <div className="auth-error-msg" role="alert">{error}</div>}
+                  <button type="submit" className="auth-submit-pill-btn" disabled={loading}>
+                    {loading ? 'Saving...' : 'Set new password →'}
+                  </button>
+                </form>
+              )}
+              <div className="auth-bottom-switch">
+                <p style={{ margin: '4px 0' }}>
+                  {mode === 'reset' && !resetToken && (
+                    <><button type="button" className="auth-switch-link-btn" onClick={() => switchMode('forgot')}>
+                      Request a new link
+                    </button>{' · '}</>
+                  )}
+                  <button type="button" className="auth-switch-link-btn" onClick={() => switchMode('login')}>
+                    ← Back to Sign In
+                  </button>
+                </p>
+              </div>
+            </>
+          ) : mode !== 'guest' ? (
             <>
               {/* Guest outline button */}
               <button 
@@ -238,10 +382,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onGoBack, c
                   justifyContent: 'center',
                   gap: '8px'
                 }}
-                onClick={() => {
-                  setMode('guest');
-                  setError('');
-                }}
+                onClick={() => switchMode('guest')}
               >
                 <span style={{ fontSize: '15px' }}>👤</span>
                 <span>Continue as Guest</span>
@@ -282,6 +423,14 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onGoBack, c
                     minLength={mode === 'register' ? 8 : undefined}
                     required
                   />
+                  {mode === 'register' && (
+                    <span className="auth-input-hint">At least 8 characters</span>
+                  )}
+                  {mode === 'login' && (
+                    <button type="button" className="auth-forgot-link" onClick={() => switchMode('forgot')}>
+                      Forgot password?
+                    </button>
+                  )}
                 </div>
 
                 {error && (
@@ -308,7 +457,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onGoBack, c
                   <button
                     type="button"
                     className="auth-switch-link-btn"
-                    onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); }}
+                    onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
                   >
                     {mode === 'login' ? 'Register here' : 'Sign In'}
                   </button>
@@ -354,7 +503,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onGoBack, c
                   <button
                     type="button"
                     className="auth-switch-link-btn"
-                    onClick={() => { setMode('login'); setError(''); }}
+                    onClick={() => switchMode('login')}
                   >
                     ← Back to Sign In
                   </button>
@@ -370,4 +519,18 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onGoBack, c
       </div>
     </div>
   );
+}
+
+// FastAPI returns validation errors as a list; show them as one sentence.
+function formatError(data, fallback) {
+  const d = data && data.detail;
+  if (Array.isArray(d)) {
+    return d.map((e) => {
+      const field = Array.isArray(e.loc) ? e.loc[e.loc.length - 1] : '';
+      if (field === 'email') return 'Please enter a valid email address';
+      if (field === 'password') return 'Password must be 8 to 72 characters';
+      return e.msg;
+    }).join('. ');
+  }
+  return d || (data && data.message) || fallback;
 }

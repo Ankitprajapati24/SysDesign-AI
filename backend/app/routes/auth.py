@@ -1,12 +1,20 @@
-from fastapi import APIRouter, Depends, Response, Request, HTTPException, status, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Response, Request, HTTPException, status, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 from backend.app.core.database import get_db
 from backend.app.core.dependencies import get_current_user
 from backend.app.core.config import settings
 from backend.app.core import rate_limit
-from backend.app.schemas.auth import UserCreate, UserLogin, UserOut, Token, TokenRefreshRequest
-from backend.app.services.auth_service import register_user, authenticate_user, create_user_tokens, refresh_user_token, revoke_refresh_token, create_guest_user
+from backend.app.schemas.auth import (
+    ForgotPasswordRequest, ResetPasswordRequest, Token, TokenRefreshRequest, UserCreate, UserLogin, UserOut,
+)
+from backend.app.services import limits
+from backend.app.services.auth_service import (
+    authenticate_user, create_guest_user, create_password_reset, create_user_tokens, refresh_user_token,
+    register_user, reset_password, revoke_refresh_token,
+)
+from backend.app.services.email import send_password_reset
 from backend.app.db_models.user import User
 from backend.app.core.security import get_password_hash
 
@@ -130,8 +138,15 @@ def refresh(
         )
 
 @router.post("/logout")
-def logout(request: Request, response: Response, db: Session = Depends(get_db)):
-    refresh_token = request.cookies.get("refresh_token")
+def logout(
+    request: Request,
+    response: Response,
+    body: TokenRefreshRequest = None,
+    db: Session = Depends(get_db),
+):
+    # The frontend sends the refresh token in the body: browsers block the
+    # cross-site cookie between Netlify and Render, so the cookie is a fallback.
+    refresh_token = (body.refresh_token if body else None) or request.cookies.get("refresh_token")
     try:
         if refresh_token:
             revoke_refresh_token(db, refresh_token)
@@ -187,14 +202,14 @@ def convert_guest(
         )
     
     # Check if email is already taken
-    existing_user = db.query(User).filter(User.email == convert_in.email).first()
+    existing_user = db.query(User).filter(func.lower(User.email) == convert_in.email.lower()).first()
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email already registered"
         )
     
-    current_user.email = convert_in.email
+    current_user.email = convert_in.email.lower()
     current_user.hashed_password = get_password_hash(convert_in.password)
     current_user.role = "user"
     
@@ -209,3 +224,40 @@ def convert_guest(
             detail="Failed to convert guest account"
         )
 
+
+
+@router.get("/usage")
+def get_usage(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    return limits.usage(db, current_user)
+
+
+FORGOT_MESSAGE = "If an account exists for that email, we have sent a link to reset the password."
+
+
+@router.post("/forgot-password")
+def forgot_password(
+    request: Request,
+    body: ForgotPasswordRequest,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    email = body.email.lower()
+    rate_limit.enforce(f"forgot:ip:{rate_limit.client_ip(request)}", 10, 3600,
+                       "Too many reset requests. Please try again later.")
+    rate_limit.enforce(f"forgot:email:{email}", 3, 3600,
+                       "Too many reset requests for this email. Please check your inbox or try again later.")
+    user = db.query(User).filter(func.lower(User.email) == email).first()
+    # Same answer whether or not the account exists (no account enumeration).
+    if user and user.is_active and user.role != "guest":
+        raw = create_password_reset(db, user)
+        link = f"{settings.FRONTEND_URL.rstrip('/')}/reset-password?token={raw}"
+        background.add_task(send_password_reset, user.email, link)
+    return {"message": FORGOT_MESSAGE}
+
+
+@router.post("/reset-password")
+def reset_password_route(request: Request, body: ResetPasswordRequest, db: Session = Depends(get_db)):
+    rate_limit.enforce(f"reset:ip:{rate_limit.client_ip(request)}", 10, 900,
+                       "Too many attempts. Please wait a few minutes and try again.")
+    reset_password(db, body.token, body.password)
+    return {"message": "Your password has been changed. Please sign in with the new password."}
