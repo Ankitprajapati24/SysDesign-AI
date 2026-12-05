@@ -8,7 +8,7 @@ errors.
 import re
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AliasChoices, BaseModel, Field, field_validator, model_validator
 
 FieldType = Literal[
     "string", "text", "int", "bigint", "decimal", "float", "bool",
@@ -16,6 +16,38 @@ FieldType = Literal[
 ]
 Cardinality = Literal["one_to_one", "one_to_many", "many_to_many"]
 Priority = Literal["must", "should", "could"]
+ComponentKind = Literal[
+    "client", "cdn", "load_balancer", "api_gateway", "service", "worker",
+    "cache", "queue", "database", "storage", "search", "external",
+]
+
+_KIND_ALIASES = {
+    "frontend": "client", "web": "client", "mobile": "client", "app": "client", "browser": "client",
+    "lb": "load_balancer", "loadbalancer": "load_balancer", "gateway": "api_gateway",
+    "api": "service", "microservice": "service", "backend": "service", "server": "service",
+    "job": "worker", "consumer": "worker", "cron": "worker", "scheduler": "worker",
+    "redis": "cache", "memcached": "cache",
+    "message_queue": "queue", "mq": "queue", "broker": "queue", "stream": "queue",
+    "kafka": "queue", "pubsub": "queue", "event_bus": "queue",
+    "db": "database", "sql": "database", "nosql": "database", "datastore": "database",
+    "object_storage": "storage", "blob": "storage", "s3": "storage", "file_storage": "storage",
+    "elasticsearch": "search", "search_index": "search",
+    "third_party": "external", "external_service": "external", "saas": "external",
+}
+# Fallback: technology names the LLM sometimes puts in "kind".
+_KIND_KEYWORDS = (
+    ("cache", ("redis", "memcache", "cache")),
+    ("queue", ("kafka", "rabbit", "sqs", "queue", "kinesis", "nats", "pub_sub", "event")),
+    ("search", ("elastic", "opensearch", "solr", "algolia", "search")),
+    ("database", ("sql", "postgres", "mongo", "dynamo", "cassandra", "database", "db", "aurora", "spanner")),
+    ("storage", ("s3", "blob", "bucket", "storage", "gcs")),
+    ("cdn", ("cloudfront", "cdn", "akamai", "fastly")),
+    ("load_balancer", ("balancer", "nginx", "haproxy", "elb", "alb")),
+    ("api_gateway", ("gateway",)),
+    ("client", ("mobile", "browser", "frontend", "web_app", "spa")),
+    ("worker", ("worker", "consumer", "cron", "job")),
+    ("external", ("third", "external", "stripe", "twilio", "sendgrid", "razorpay", "paypal")),
+)
 
 _TYPE_ALIASES = {
     "str": "string", "varchar": "string", "char": "string", "email": "string",
@@ -80,9 +112,13 @@ class EntityField(BaseModel):
     @field_validator("type", mode="before")
     @classmethod
     def normalise_type(cls, v):
-        v = str(v or "string").strip().lower()
-        v = re.sub(r"\(.*\)$", "", v).strip()  # varchar(255) -> varchar
-        return _TYPE_ALIASES.get(v, v if v in FieldType.__args__ else "string")
+        return _field_type(v)
+
+
+def _field_type(v) -> str:
+    v = str(v or "string").strip().lower()
+    v = re.sub(r"\(.*\)$", "", v).strip()  # varchar(255) -> varchar
+    return _TYPE_ALIASES.get(v, v if v in FieldType.__args__ else "string")
 
 
 class Entity(BaseModel):
@@ -100,6 +136,73 @@ class Relationship(BaseModel):
     label: str = "has"
 
 
+# ── Architecture (HLD) ──────────────────────────────────────────────────────
+
+def _alias(*names):
+    """LLMs often rename keys ("from" for "from_id"); accept the usual variants."""
+    return Field(validation_alias=AliasChoices(*names))
+
+
+def _alias_default(default, *names):
+    return Field(default=default, validation_alias=AliasChoices(*names))
+
+
+class ArchComponent(BaseModel):
+    id: str = _alias("id", "component_id", "name")
+    name: str = _alias("name", "label", "title", "id")
+    kind: ComponentKind = _alias_default("service", "kind", "type", "category")
+    technology: str = _alias_default("", "technology", "tech", "tech_stack")  # e.g. "PostgreSQL"
+    responsibility: str = _alias_default("", "responsibility", "description", "purpose")
+    scaling: str = _alias_default("", "scaling", "scaling_strategy", "scalability")
+    entities: List[str] = []    # for data stores: entities stored here
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def normalise_kind(cls, v):
+        v = re.sub(r"[^a-z]+", "_", str(v or "service").lower()).strip("_")
+        if v in ComponentKind.__args__:
+            return v
+        if v in _KIND_ALIASES:
+            return _KIND_ALIASES[v]
+        for kind, words in _KIND_KEYWORDS:
+            if any(w in v for w in words):
+                return kind
+        return "service"
+
+
+class ArchConnection(BaseModel):
+    from_id: str = _alias("from_id", "from", "source", "from_component", "source_id")
+    to_id: str = _alias("to_id", "to", "target", "to_component", "target_id")
+    label: str = _alias_default("", "label", "protocol", "description")
+    asynchronous: bool = _alias_default(False, "asynchronous", "async", "is_async")
+
+
+class CapacityEstimate(BaseModel):
+    metric: str = _alias("metric", "name", "estimate")              # "Peak write RPS"
+    value: str = _alias("value", "estimate_value", "amount")       # "~1,200 req/s"
+    reasoning: str = _alias_default("", "reasoning", "calculation", "explanation", "assumption")
+
+    @field_validator("value", mode="before")
+    @classmethod
+    def as_text(cls, v):
+        return str(v)
+
+
+class ScalingDecision(BaseModel):
+    concern: str = _alias("concern", "bottleneck", "problem", "issue", "challenge")
+    strategy: str = _alias("strategy", "solution", "decision", "mitigation", "approach")
+    component_ids: List[str] = _alias_default([], "component_ids", "components")
+
+
+def _decision_from_text(text: str) -> dict:
+    """"Hot reads: cache in Redis" -> concern / strategy."""
+    for sep in (" -> ", ": ", " - "):
+        if sep in text:
+            concern, strategy = text.split(sep, 1)
+            return {"concern": concern.strip(), "strategy": strategy.strip()}
+    return {"concern": text.strip(), "strategy": text.strip()}
+
+
 class DesignModel(BaseModel):
     title: str
     purpose: str = ""
@@ -112,6 +215,34 @@ class DesignModel(BaseModel):
     use_cases: List[UseCase] = []
     entities: List[Entity] = []
     relationships: List[Relationship] = []
+    # Optional so projects saved before these existed still load.
+    components: List[ArchComponent] = []
+    connections: List[ArchConnection] = []
+    capacity: List[CapacityEstimate] = []
+    scaling_decisions: List[ScalingDecision] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def coerce_loose_shapes(cls, data):
+        """Accept the shapes LLMs commonly return instead of lists of objects."""
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        cap = data.get("capacity")
+        if isinstance(cap, dict):  # {"Peak RPS": "~500"} or {"Peak RPS": {"value": ..}}
+            data["capacity"] = [
+                {"metric": k, **v} if isinstance(v, dict) else {"metric": k, "value": v}
+                for k, v in cap.items()
+            ]
+        sd = data.get("scaling_decisions")
+        if isinstance(sd, dict):
+            sd = [{"concern": k, "strategy": v} for k, v in sd.items()]
+        if isinstance(sd, list):
+            data["scaling_decisions"] = [_decision_from_text(x) if isinstance(x, str) else x for x in sd]
+        for key in ("constraints", "assumptions"):
+            if isinstance(data.get(key), str):
+                data[key] = [data[key]]
+        return data
 
 
 def normalise(model: DesignModel) -> tuple[DesignModel, List[str]]:
@@ -213,7 +344,40 @@ def normalise(model: DesignModel) -> tuple[DesignModel, List[str]]:
         uc.actor_ids = [x for x in uc.actor_ids if x in actor_ids]
         uc.requirement_ids = [x for x in uc.requirement_ids if x in fr_ids]
 
+    _normalise_architecture(m, warnings)
     return m, warnings
+
+
+def _normalise_architecture(m: DesignModel, warnings: List[str]) -> None:
+    m.components = _dedupe(m.components, "component", warnings)
+    ids = {c.id for c in m.components}
+    by_name = {c.name.strip().lower(): c.id for c in m.components}
+    entity_names = {e.name for e in m.entities}
+
+    def resolve_component(ref: str) -> Optional[str]:
+        if ref in ids:
+            return ref
+        clean = re.sub(r"[^A-Za-z0-9_-]", "", ref or "")
+        return clean if clean in ids else by_name.get((ref or "").strip().lower())
+
+    for c in m.components:
+        c.entities = [e for e in (to_identifier(x) for x in c.entities) if e in entity_names]
+
+    conns, seen = [], set()
+    for c in m.connections:
+        a, b = resolve_component(c.from_id), resolve_component(c.to_id)
+        if not a or not b or a == b:
+            warnings.append(f"Dropped connection {c.from_id} -> {c.to_id} (unknown component)")
+            continue
+        if (a, b) in seen:
+            continue
+        seen.add((a, b))
+        c.from_id, c.to_id = a, b
+        conns.append(c)
+    m.connections = conns
+
+    for d in m.scaling_decisions:
+        d.component_ids = [x for x in (resolve_component(i) for i in d.component_ids) if x]
 
 
 def _pk_type(entity: Entity) -> str:
@@ -247,6 +411,14 @@ def traceability_gaps(m: DesignModel) -> List[str]:
     for e in m.entities:
         if len(m.entities) > 1 and e.name not in related:
             gaps.append(f"Entity {e.name} is not related to any other entity")
+
+    if m.components:
+        connected = {c.from_id for c in m.connections} | {c.to_id for c in m.connections}
+        for c in m.components:
+            if len(m.components) > 1 and c.id not in connected:
+                gaps.append(f"Component {c.name} is not connected to anything")
+        if m.entities and not any(c.kind == "database" for c in m.components):
+            gaps.append("The architecture has no database component for the data model")
     return gaps
 
 
@@ -277,4 +449,6 @@ def diff_models(old: DesignModel, new: DesignModel) -> List[str]:
     compare("actor", old.actors, new.actors, lambda a: a.name)
     compare("relationship", old.relationships, new.relationships,
             lambda r: f"{r.from_entity} {r.label} {r.to_entity}")
+    compare("component", old.components, new.components,
+            lambda c: f"{c.name}" + (f" ({c.technology})" if c.technology else ""))
     return changes

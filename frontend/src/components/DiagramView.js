@@ -60,7 +60,7 @@ function sanitizeMermaid(code) {
 
       // Fix sequence diagram style arrows: -> or ->> in flowchart
       line = line.replace(/->>/g, "-->");
-      line = line.replace(/(?<!-)->(?!>)/g, "-->");
+      line = line.replace(/(?<![-.=])->(?!>)/g, "-->");
 
       // Repair malformed double-paren actors: ID("(Label")) or ID(("Label")) etc.
       // e.g., SA("(SaaS Administrator")) --> UC5
