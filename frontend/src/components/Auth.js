@@ -11,15 +11,8 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
   const [guestNameInput, setGuestNameInput] = useState('');
   const [notice, setNotice] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  // The reset token arrives in the URL; keep it in memory and remove it from
-  // the address bar so it is not left in history or shared by accident.
-  const [resetToken] = useState(() => new URLSearchParams(window.location.search).get('token') || '');
-
-  useEffect(() => {
-    if (resetToken && window.location.pathname === '/reset-password') {
-      window.history.replaceState({}, '', '/reset-password');
-    }
-  }, [resetToken]);
+  const [code, setCode] = useState('');
+  const [resetDone, setResetDone] = useState(false);
 
   // The URL decides the mode (/login, /signup, /forgot-password, ...).
   useEffect(() => {
@@ -28,6 +21,8 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
     setNotice('');
     setPassword('');
     setConfirmPassword('');
+    setCode('');
+    setResetDone(false);
   }, [initialMode]);
 
   const switchMode = (next) => {
@@ -52,8 +47,10 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
         body: JSON.stringify({ email }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(formatError(data, 'Could not send the reset link'));
+      if (!res.ok) throw new Error(formatError(data, 'Could not send the code'));
       setNotice(data.message);
+      setCode('');
+      setMode('reset'); // step 2 on the same page: code + new password
     } catch (err) {
       setError(err.message || 'Server connection error');
     } finally {
@@ -63,6 +60,11 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
 
   const handleReset = async (e) => {
     e.preventDefault();
+    const digits = code.replace(/\D/g, '');
+    if (digits.length !== 6) {
+      setError('Enter the 6-digit code from the email');
+      return;
+    }
     if (password.length < 8) {
       setError('Password must be at least 8 characters');
       return;
@@ -77,11 +79,13 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
       const res = await fetch(`${API_BASE}/api/auth/reset-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: resetToken, password }),
+        body: JSON.stringify({ email, code: digits, password }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(formatError(data, 'Could not reset the password'));
       setNotice(data.message);
+      setResetDone(true);
+      setCode('');
       setPassword('');
       setConfirmPassword('');
     } catch (err) {
@@ -307,15 +311,15 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
                 guest: 'Enter your name to start using ArchFlow instantly. No password required.',
                 login: 'Sign in to access your saved architecture designs',
                 register: 'Register in seconds to start building software specs',
-                forgot: "Enter your account email and we'll send you a link to reset your password.",
-                reset: 'Enter a new password for your account.',
+                forgot: "Enter your account email and we'll send you a 6-digit code.",
+                reset: 'Enter the code from the email and choose a new password.',
               }[mode]}
             </p>
           </div>
 
           {(mode === 'forgot' || mode === 'reset') ? (
             <>
-              {notice ? (
+              {resetDone ? (
                 <div className="auth-notice-msg" role="status">{notice}</div>
               ) : mode === 'forgot' ? (
                 <form onSubmit={handleForgot} noValidate className="auth-form-el">
@@ -327,20 +331,24 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
                   </div>
                   {error && <div className="auth-error-msg" role="alert">{error}</div>}
                   <button type="submit" className="auth-submit-pill-btn" disabled={loading}>
-                    {loading ? 'Sending...' : 'Send reset link →'}
+                    {loading ? 'Sending...' : 'Send code →'}
                   </button>
                 </form>
-              ) : !resetToken ? (
-                <div className="auth-error-msg" role="alert">
-                  This reset link is incomplete. Please request a new one.
-                </div>
               ) : (
                 <form onSubmit={handleReset} noValidate className="auth-form-el">
+                  {notice && <div className="auth-notice-msg" role="status">{notice}</div>}
+                  <div className="auth-input-group">
+                    <label className="auth-input-label" htmlFor="auth-reset-code">6-digit code</label>
+                    <input id="auth-reset-code" type="text" inputMode="numeric" placeholder="123 456"
+                      className="auth-custom-input auth-code-input" value={code}
+                      onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, '').slice(0, 7))}
+                      disabled={loading} autoComplete="one-time-code" autoFocus required />
+                  </div>
                   <div className="auth-input-group">
                     <label className="auth-input-label" htmlFor="auth-new-password">New password</label>
                     <input id="auth-new-password" type="password" placeholder="At least 8 characters"
                       className="auth-custom-input" value={password} onChange={(e) => setPassword(e.target.value)}
-                      disabled={loading} autoComplete="new-password" minLength={8} autoFocus required />
+                      disabled={loading} autoComplete="new-password" minLength={8} required />
                   </div>
                   <div className="auth-input-group">
                     <label className="auth-input-label" htmlFor="auth-confirm-password">Confirm new password</label>
@@ -356,13 +364,19 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
               )}
               <div className="auth-bottom-switch">
                 <p style={{ margin: '4px 0' }}>
-                  {mode === 'reset' && !resetToken && (
-                    <><button type="button" className="auth-switch-link-btn" onClick={() => switchMode('forgot')}>
-                      Request a new link
-                    </button>{' · '}</>
+                  {mode === 'reset' && !resetDone && (
+                    <>
+                      <button type="button" className="auth-switch-link-btn" disabled={loading} onClick={handleForgot}>
+                        Send a new code
+                      </button>{' · '}
+                      <button type="button" className="auth-switch-link-btn"
+                        onClick={() => { setMode('forgot'); setError(''); setNotice(''); }}>
+                        Use another email
+                      </button>{' · '}
+                    </>
                   )}
                   <button type="button" className="auth-switch-link-btn" onClick={() => switchMode('login')}>
-                    ← Back to Sign In
+                    {resetDone ? 'Sign in →' : '← Back to Sign In'}
                   </button>
                 </p>
               </div>

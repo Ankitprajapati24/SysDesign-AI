@@ -231,7 +231,9 @@ def get_usage(db: Session = Depends(get_db), current_user: User = Depends(get_cu
     return limits.usage(db, current_user)
 
 
-FORGOT_MESSAGE = "If an account exists for that email, we have sent a link to reset the password."
+def _forgot_message() -> str:
+    return (f"If an account exists for that email, we have sent a 6-digit code to it. "
+            f"The code expires in {settings.PASSWORD_RESET_MINUTES} minutes.")
 
 
 @router.post("/forgot-password")
@@ -249,15 +251,14 @@ def forgot_password(
     user = db.query(User).filter(func.lower(User.email) == email).first()
     # Same answer whether or not the account exists (no account enumeration).
     if user and user.is_active and user.role != "guest":
-        raw = create_password_reset(db, user)
-        link = f"{settings.FRONTEND_URL.rstrip('/')}/reset-password?token={raw}"
-        background.add_task(send_password_reset, user.email, link)
-    return {"message": FORGOT_MESSAGE}
+        code = create_password_reset(db, user)
+        background.add_task(send_password_reset, user.email, code)
+    return {"message": _forgot_message()}
 
 
 @router.post("/reset-password")
 def reset_password_route(request: Request, body: ResetPasswordRequest, db: Session = Depends(get_db)):
     rate_limit.enforce(f"reset:ip:{rate_limit.client_ip(request)}", 10, 900,
                        "Too many attempts. Please wait a few minutes and try again.")
-    reset_password(db, body.token, body.password)
+    reset_password(db, body.email, body.code, body.password)
     return {"message": "Your password has been changed. Please sign in with the new password."}

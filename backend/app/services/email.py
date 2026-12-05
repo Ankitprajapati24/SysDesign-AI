@@ -40,17 +40,22 @@ def send_email(to: str, subject: str, html: str, text: str) -> bool:
     return False
 
 
-def send_password_reset(to: str, link: str) -> None:
+def send_password_reset(to: str, code: str) -> None:
+    """Sends a typed code, not a link: there is nothing for click tracking to
+    rewrite, and the user can read it on one device and type it on another."""
     minutes = settings.PASSWORD_RESET_MINUTES
     if not email_configured():
         # Local development: make the flow testable without an email account.
-        logger.warning("Password reset link for %s (email not configured): %s", to, link)
+        logger.warning("Password reset code for %s (email not configured): %s", to, code)
         return
+    spaced = f"{code[:3]} {code[3:]}"
     html = f"""<div style="font-family:Arial,sans-serif;font-size:15px;color:#222">
-<p>Someone (hopefully you) asked to reset your ArcFlow password.</p>
-<p><a href="{link}" style="background:#ff5b24;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">Reset password</a></p>
-<p>This link works once and expires in {minutes} minutes.</p>
-<p style="color:#777">If you did not ask for this, ignore this email. Your password stays the same.</p>
+<p>Someone (hopefully you) asked to reset your ArcFlow password. Your reset code is:</p>
+<p style="font-size:30px;font-weight:700;letter-spacing:6px;font-family:'Courier New',monospace;margin:18px 0">{spaced}</p>
+<p>Enter it on the ArcFlow reset page. It expires in {minutes} minutes and works once.</p>
+<p style="color:#777">If you did not ask for this, ignore this email. Your password stays the same. Never share this code.</p>
 </div>"""
-    text = f"Reset your ArcFlow password: {link}\nThe link works once and expires in {minutes} minutes.\nIf you did not ask for this, ignore this email."
-    send_email(to, "Reset your ArcFlow password", html, text)
+    text = (f"Your ArcFlow password reset code is {spaced}.\n"
+            f"It expires in {minutes} minutes and works once.\n"
+            "If you did not ask for this, ignore this email. Never share this code.")
+    send_email(to, f"Your ArcFlow reset code: {spaced}", html, text)

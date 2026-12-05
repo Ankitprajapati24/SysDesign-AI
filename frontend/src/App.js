@@ -20,9 +20,9 @@ const AUTH_PATHS = {
   "/login": "login",
   "/signup": "register",
   "/forgot-password": "forgot",
-  "/reset-password": "reset",
+  "/reset-password": "forgot", // old emailed links land on the code form
 };
-const MODE_PATHS = { login: "/login", register: "/signup", forgot: "/forgot-password", reset: "/reset-password" };
+const MODE_PATHS = { login: "/login", register: "/signup", forgot: "/forgot-password" };
 
 function App() {
   // App views: 'loading' | 'landing' | 'auth' | 'workspace' | 'admin' | 'share'
