@@ -71,3 +71,4 @@ alembic/env.pyc
 
 # ─── DOCKER (if added later) ──────────────────────────────────
 docker-compose.override.yml
+.claude
