@@ -3,6 +3,7 @@ import { API_BASE } from "./config";
 import { copyToClipboard } from "./utils/clipboard";
 import { exportSRSAsPDF, exportAllAsPDF } from "./utils/pdfExport";
 import Auth from "./components/Auth";
+import PasswordInput from "./components/PasswordInput";
 import Sidebar from "./components/Sidebar";
 import ShareModal from "./components/ShareModal";
 import { apiFetch, onSessionEvents, renewSession, session } from "./utils/api";
@@ -1280,9 +1281,9 @@ function App() {
                 </div>
                 <div className="auth-input-group" style={{ marginBottom: '16px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   <label className="auth-input-label" style={{ fontSize: '12px', color: 'var(--text-main)' }} htmlFor="convert-password">Password</label>
-                  <input
+                  <PasswordInput
                     id="convert-password"
-                    type="password"
+                   
                     placeholder="••••••••"
                     className="auth-custom-input"
                     value={convertPassword}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { API_BASE } from '../config';
 import Logo from './Logo';
+import PasswordInput from './PasswordInput';
 
 export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChange, onGoBack, colorMode, onToggleTheme, onGuestLogin }) {
   const [email, setEmail] = useState('');
@@ -425,13 +426,13 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
                 <form onSubmit={savePassword} noValidate className="auth-form-el">
                   <div className="auth-input-group">
                     <label className="auth-input-label" htmlFor="auth-new-password">New password</label>
-                    <input id="auth-new-password" type="password" placeholder="At least 8 characters"
+                    <PasswordInput id="auth-new-password" placeholder="At least 8 characters"
                       className="auth-custom-input" value={password} onChange={(e) => setPassword(e.target.value)}
                       disabled={loading} autoComplete="new-password" minLength={8} autoFocus required />
                   </div>
                   <div className="auth-input-group">
                     <label className="auth-input-label" htmlFor="auth-confirm-password">Confirm new password</label>
-                    <input id="auth-confirm-password" type="password" placeholder="Repeat the password"
+                    <PasswordInput id="auth-confirm-password" placeholder="Repeat the password"
                       className="auth-custom-input" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
                       disabled={loading} autoComplete="new-password" required />
                   </div>
@@ -500,9 +501,9 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
 
                 <div className="auth-input-group">
                   <label className="auth-input-label" htmlFor="auth-password">Password</label>
-                  <input
+                  <PasswordInput
                     id="auth-password"
-                    type="password"
+                   
                     placeholder="••••••••"
                     className="auth-custom-input"
                     value={password}
