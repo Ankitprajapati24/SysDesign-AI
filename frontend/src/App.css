@@ -2462,3 +2462,45 @@ body.dark .donts-card .guideline-card-header {
 /* Usage meter under the chat input */
 .usage-meter { font-size: 11.5px; color: var(--text-ter); padding: 4px 4px 0; text-align: right; }
 .usage-meter.low { color: var(--danger); }
+
+/* ── Soft email verification ─────────────────────────────── */
+.verify-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 12px 0;
+  padding: 8px 12px;
+  border: 1px solid rgba(240, 180, 41, 0.45);
+  background: rgba(240, 180, 41, 0.1);
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-main, #c9d1d9);
+}
+.verify-banner span { flex: 1; }
+.verify-banner-btn {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.verify-modal { max-width: 440px; }
+.verify-modal form { display: flex; flex-direction: column; gap: 8px; }
+.verify-text { font-size: 14px; line-height: 1.5; color: var(--text-main, #c9d1d9); margin: 0 0 10px; }
+.verify-list { margin: 0 0 14px; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--text-sec, #8b949e); }
+.verify-actions { display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+.verify-actions .verify-primary { width: auto; padding: 0 20px; }
+.verify-later-btn {
+  background: none;
+  border: 1px solid var(--border2, #30363d);
+  color: var(--text-main, #c9d1d9);
+  border-radius: 999px;
+  height: 40px;
+  padding: 0 18px;
+  cursor: pointer;
+}

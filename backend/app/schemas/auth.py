@@ -20,6 +20,7 @@ class UserOut(UserBase):
     role: str
     is_active: bool
     created_at: datetime
+    email_verified: bool = False
 
 class Token(BaseModel):
     access_token: str
@@ -56,3 +57,15 @@ class VerifyResetCodeRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     reset_token: str = Field(min_length=20, max_length=1000)
     password: str = Field(min_length=8, max_length=72)
+
+
+class VerifyEmailRequest(BaseModel):
+    code: str = Field(min_length=6, max_length=12)
+
+    @field_validator("code")
+    @classmethod
+    def digits_only(cls, v: str) -> str:
+        digits = "".join(ch for ch in v if ch.isdigit())
+        if len(digits) != 6 or len(digits) != len(v.strip().replace(" ", "").replace("-", "")):
+            raise ValueError("The code has 6 digits")
+        return digits

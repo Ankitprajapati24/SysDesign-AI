@@ -44,6 +44,20 @@ class PasswordResetToken(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class EmailVerification(Base):
+    """Email-ownership status, one row per user. No row means not verified
+    (true for every account created before this feature). Kept out of
+    `users` so production needs no ALTER TABLE."""
+    __tablename__ = "email_verifications"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    verified_at = Column(DateTime, nullable=True)
+    # The pending 6-digit code (keyed hash only), if one was sent.
+    code_hash = Column(String(64), nullable=True)
+    code_created_at = Column(DateTime, nullable=True)
+    code_expires_at = Column(DateTime, nullable=True)
+
+
 class UsageEvent(Base):
     """One row per successful AI call (generate / edit), for daily limits."""
     __tablename__ = "usage_events"

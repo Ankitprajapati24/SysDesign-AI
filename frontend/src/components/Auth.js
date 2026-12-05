@@ -189,7 +189,8 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
           headers: { Authorization: `Bearer ${authData.access_token}` }
         });
         const user = await meResponse.json();
-        onAuthSuccess(authData.access_token, user, authData.refresh_token);
+        onAuthSuccess(authData.access_token, user, authData.refresh_token,
+          mode === 'register' ? { justSignedUp: true } : undefined);
       } else {
         setError('Unexpected response from server');
       }

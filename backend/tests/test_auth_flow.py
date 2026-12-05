@@ -208,3 +208,95 @@ def test_admin_is_unlimited():
     db.close()
     usage = client.get("/api/auth/usage", headers=_auth(tokens)).json()
     assert usage["ai_limit"] is None and usage["project_limit"] is None
+
+
+# ---- soft email verification ("verify later") ----
+
+@pytest.fixture
+def verify_outbox(monkeypatch):
+    sent = []
+    monkeypatch.setattr(auth_routes, "send_verification_code", lambda to, code: sent.append((to, code)) or True)
+    return sent
+
+
+def test_signup_needs_no_code_and_starts_unverified():
+    _, tokens = _signup()
+    me = client.get("/api/auth/me", headers=_auth(tokens)).json()
+    assert me["email_verified"] is False
+    usage = client.get("/api/auth/usage", headers=_auth(tokens)).json()
+    assert usage["email_verified"] is False and usage["project_limit"] == settings.MAX_PROJECTS_UNVERIFIED
+
+
+def test_unverified_user_project_limit_mentions_verification():
+    _, tokens = _signup()
+    h = _auth(tokens)
+    for i in range(settings.MAX_PROJECTS_UNVERIFIED):
+        assert client.post("/api/projects/", json={"title": f"p{i}"}, headers=h).status_code in (200, 201)
+    r = client.post("/api/projects/", json={"title": "one too many"}, headers=h)
+    assert r.status_code == 403 and "Verify your email" in r.json()["detail"]
+
+
+def test_verify_email_flow(verify_outbox):
+    email, tokens = _signup()
+    h = _auth(tokens)
+    r = client.post("/api/auth/verify-email/send", headers=h)
+    assert r.status_code == 200 and r.json()["resend_after"] == 60
+    to, code = verify_outbox[0]
+    assert to == email
+    # resend is blocked for a minute
+    assert client.post("/api/auth/verify-email/send", headers=h).status_code == 429
+
+    r = client.post("/api/auth/verify-email/confirm", json={"code": _wrong(code)}, headers=h)
+    assert r.status_code == 400 and r.json()["detail"] == "Incorrect code. 4 tries left."
+    r = client.post("/api/auth/verify-email/confirm", json={"code": f"{code[:3]} {code[3:]}"}, headers=h)
+    assert r.status_code == 200
+    assert client.get("/api/auth/me", headers=h).json()["email_verified"] is True
+    usage = client.get("/api/auth/usage", headers=h).json()
+    assert usage["email_verified"] is True and usage["project_limit"] == settings.MAX_PROJECTS_USER
+    # nothing more to send once verified
+    rate_limit._hits.pop(next(k for k in rate_limit._hits if k.startswith("verify-email:wait:")))
+    assert client.post("/api/auth/verify-email/send", headers=h).status_code == 400
+
+
+def test_verify_email_five_wrong_codes_cancel(verify_outbox):
+    _, tokens = _signup()
+    h = _auth(tokens)
+    client.post("/api/auth/verify-email/send", headers=h)
+    code = verify_outbox[0][1]
+    for _ in range(4):
+        client.post("/api/auth/verify-email/confirm", json={"code": _wrong(code)}, headers=h)
+    r = client.post("/api/auth/verify-email/confirm", json={"code": _wrong(code)}, headers=h)
+    assert "Too many" in r.json()["detail"]
+    assert client.post("/api/auth/verify-email/confirm", json={"code": code}, headers=h).status_code == 400
+
+
+def test_password_reset_code_cannot_verify_email(outbox, verify_outbox):
+    email, tokens = _signup()
+    h = _auth(tokens)
+    client.post("/api/auth/verify-email/send", headers=h)
+    _send(email)
+    reset_code = outbox[0][1]
+    if reset_code != verify_outbox[0][1]:
+        r = client.post("/api/auth/verify-email/confirm", json={"code": reset_code}, headers=h)
+        assert r.status_code == 400
+
+
+def test_guest_cannot_request_verification(verify_outbox):
+    guest = client.post("/api/auth/guest?name=Tester").json()
+    r = client.post("/api/auth/verify-email/send", headers=_auth(guest))
+    assert r.status_code == 400 and not verify_outbox
+
+
+def test_signup_rejects_fake_and_temporary_emails(monkeypatch):
+    r = client.post("/api/auth/register", json={"email": "a@mailinator.com", "password": "password123"})
+    assert r.status_code == 400 and "Temporary email" in r.json()["detail"]
+    # domain check with a stubbed DNS answer (no network in tests)
+    from email_validator import EmailUndeliverableError
+    from backend.app.services import email_check
+
+    def fake_validate(email, **kw):
+        raise EmailUndeliverableError("The domain name nope-fake.com does not exist.")
+    monkeypatch.setattr(settings, "EMAIL_DOMAIN_CHECK", True)
+    monkeypatch.setattr(email_check, "validate_email", fake_validate)
+    r = client.post("/api/auth/register", json={"email": "a@nope-fake.com", "password": "password123"})
+    assert r.status_code == 400 and "does not exist" in r.json()["detail"]
