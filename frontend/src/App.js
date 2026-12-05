@@ -4,6 +4,7 @@ import { copyToClipboard } from "./utils/clipboard";
 import { exportDocument, FORMATS } from "./utils/exportDocument";
 import GenerateOptions, { DEFAULT_OPTIONS } from "./components/GenerateOptions";
 import ChatText from "./components/ChatText";
+import Deck from "./components/Deck";
 import Auth from "./components/Auth";
 import PasswordInput from "./components/PasswordInput";
 import VerifyEmailModal from "./components/VerifyEmailModal";
@@ -43,6 +44,8 @@ function App() {
   const [currentWorkspaceId, setCurrentWorkspaceId] = useState(null);
   const workspaceRef = useRef(null);
   const [settingsSection, setSettingsSection] = useState("profile");
+  const [deckSheet, setDeckSheet] = useState(null);  // sheet the pitch deck opens at
+  const openDeck = (sheet = null) => { setDeckSheet(sheet); navigate("/deck"); };
   // Soft email verification: null, or { justSignedUp } while the popup is open.
   const [verifyModal, setVerifyModal] = useState(null);
 
@@ -179,6 +182,10 @@ function App() {
         setView("share");
         return;
       }
+    }
+    if (path === "/deck") {  // public pitch deck, signed in or not
+      setView("deck");
+      return;
     }
     const authMode = AUTH_PATHS[path];
     if (authMode) {
@@ -1076,6 +1083,7 @@ function App() {
             }
           }}
           brandName="ArchFlow"
+          onOpenDeck={openDeck}
           colorMode={colorMode}
           onToggleTheme={() => setColorMode(colorMode === 'dark' ? 'light' : 'dark')}
         />
@@ -1106,6 +1114,20 @@ function App() {
 
   if (view === "share") {
     return <ShareViewer shareToken={shareToken} />;
+  }
+
+  if (view === "deck") {
+    return (
+      <>
+        <Deck
+          onStart={() => navigate(userRef.current ? "/app" : "/signup")}
+          onBack={() => navigate(userRef.current ? "/app" : "/")}
+          onFeedback={() => openFeedback("idea")}
+          initialSheet={deckSheet}
+        />
+        {overlays()}
+      </>
+    );
   }
 
   if (view === "settings") {
@@ -1186,6 +1208,7 @@ function App() {
         onOpenFeedback={() => openFeedback("bug")}
         feedbackUnread={feedbackUnread}
         onOpenMyReports={() => { setSettingsSection("reports"); navigate("/settings"); }}
+        onOpenAbout={() => openDeck("developer")}
         onLogout={handleLogout}
         colorMode={colorMode}
         setColorMode={setColorMode}
