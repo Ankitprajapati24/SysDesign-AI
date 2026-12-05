@@ -27,6 +27,7 @@ const TABS = [
 
 const SECTIONS = [
   { id: 'profile', label: 'Profile' },
+  { id: 'workspaces', label: 'Workspaces' },
   { id: 'security', label: 'Security' },
   { id: 'preferences', label: 'Preferences' },
 ];
@@ -54,11 +55,12 @@ function guestName(email) {
 }
 
 export default function AccountSettings({
-  user, projects, colorMode, setColorMode, accent, setAccent, chatSide, setChatSide,
+  user, colorMode, setColorMode, accent, setAccent, chatSide, setChatSide,
   defaultTab, setDefaultTab, onResetPanelWidth, onBack, onOpenProject, onVerifyEmail,
-  onUserChange, onNewTokens, onToast,
+  onUserChange, onNewTokens, onToast, workspaces = [], initialSection = 'profile', onWorkspacesChanged,
 }) {
-  const [section, setSection] = useState('profile');
+  const [section, setSection] = useState(initialSection);
+  useEffect(() => { setSection(initialSection); }, [initialSection]);
   const isGuest = user?.role === 'guest';
 
   return (
@@ -81,9 +83,13 @@ export default function AccountSettings({
 
         <main className="settings-main">
           {section === 'profile' && (
-            <ProfileSection user={user} isGuest={isGuest} projects={projects}
+            <ProfileSection user={user} isGuest={isGuest} workspaces={workspaces}
               onOpenProject={onOpenProject} onVerifyEmail={onVerifyEmail}
-              onUserChange={onUserChange} onToast={onToast} />
+              onUserChange={onUserChange} onToast={onToast} onWorkspacesChanged={onWorkspacesChanged} />
+          )}
+          {section === 'workspaces' && (
+            <WorkspacesSection workspaces={workspaces} isGuest={isGuest}
+              onChanged={onWorkspacesChanged} onToast={onToast} />
           )}
           {section === 'security' && (
             <SecuritySection isGuest={isGuest} onNewTokens={onNewTokens} onToast={onToast} />
@@ -99,8 +105,30 @@ export default function AccountSettings({
   );
 }
 
-function ProfileSection({ user, isGuest, projects, onOpenProject, onVerifyEmail, onUserChange, onToast }) {
+function ProfileSection({ user, isGuest, workspaces, onOpenProject, onVerifyEmail, onUserChange, onToast, onWorkspacesChanged }) {
   const [name, setName] = useState(user?.display_name || '');
+  // Every project in every workspace (the sidebar shows one workspace at a time).
+  const [projects, setProjects] = useState(null);
+
+  useEffect(() => {
+    apiFetch(`${API_BASE}/api/projects/`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then(setProjects)
+      .catch(() => setProjects([]));
+  }, []);
+
+  const moveProject = async (project, workspaceId) => {
+    try {
+      const res = await apiFetch(`${API_BASE}/api/workspaces/${workspaceId}/projects/${project.id}`, { method: 'PUT' });
+      if (!res.ok) throw new Error('Could not move the project');
+      const ws = workspaces.find((w) => w.id === workspaceId);
+      onToast(`Moved “${project.title || 'Untitled'}” to ${ws?.name || 'workspace'}`, 'ok');
+      setProjects((list) => list.map((p) => (p.id === project.id ? { ...p, workspace_id: workspaceId } : p)));
+      onWorkspacesChanged();
+    } catch (err) {
+      onToast(err.message, 'err');
+    }
+  };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -172,7 +200,10 @@ function ProfileSection({ user, isGuest, projects, onOpenProject, onVerifyEmail,
 
       <section className="settings-card">
         <h2>Your projects</h2>
-        {sorted.length === 0 ? (
+        {workspaces.length > 1 && <p className="settings-help">All workspaces. Use the menu to move a project to another workspace.</p>}
+        {projects === null ? (
+          <p className="settings-help">Loading…</p>
+        ) : sorted.length === 0 ? (
           <p className="settings-help">No projects yet. Describe an app in the workspace to create one.</p>
         ) : (
           <ul className="settings-projects">
@@ -184,7 +215,15 @@ function ProfileSection({ user, isGuest, projects, onOpenProject, onVerifyEmail,
                     Last edited {new Date(p.updated_at || p.created_at).toLocaleDateString()}
                   </div>
                 </div>
-                <button className="settings-link-btn" onClick={() => onOpenProject(p)}>Open →</button>
+                <div className="settings-project-actions">
+                  {workspaces.length > 1 && (
+                    <select className="settings-move-select" value={p.workspace_id || ''} aria-label={`Workspace of ${p.title || 'Untitled'}`}
+                      onChange={(e) => moveProject(p, Number(e.target.value))}>
+                      {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                    </select>
+                  )}
+                  <button className="settings-link-btn" onClick={() => onOpenProject(p)}>Open →</button>
+                </div>
               </li>
             ))}
           </ul>
@@ -322,6 +361,116 @@ function PreferencesSection({ colorMode, setColorMode, accent, setAccent, chatSi
           onChange={(e) => setDefaultTab(e.target.value)} aria-label="Default tab">
           {TABS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
         </select>
+      </section>
+    </>
+  );
+}
+
+function WorkspacesSection({ workspaces, isGuest, onChanged, onToast }) {
+  const [editingId, setEditingId] = useState(null);
+  const [editName, setEditName] = useState('');
+  const [newName, setNewName] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const call = async (path, method, body) => {
+    const res = await apiFetch(`${API_BASE}/api/workspaces${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(Array.isArray(data.detail)
+        ? data.detail.map((d) => d.msg?.replace(/^Value error, /, '')).join(' ')
+        : data.detail || 'Something went wrong. Please try again.');
+    }
+    return data;
+  };
+
+  const run = async (fn) => {
+    setBusy(true);
+    setError('');
+    try { await fn(); } catch (err) { setError(err.message); } finally { setBusy(false); }
+  };
+
+  const saveRename = (w) => run(async () => {
+    await call(`/${w.id}`, 'PATCH', { name: editName });
+    setEditingId(null);
+    onToast('Workspace renamed', 'ok');
+    onChanged();
+  });
+
+  const remove = (w) => {
+    const msg = w.project_count
+      ? `Delete “${w.name}”? Its ${w.project_count} project(s) will move to your default workspace. No project is deleted.`
+      : `Delete the empty workspace “${w.name}”?`;
+    if (!window.confirm(msg)) return;
+    run(async () => {
+      await call(`/${w.id}`, 'DELETE');
+      onToast(`Workspace “${w.name}” deleted`, 'ok');
+      onChanged();
+    });
+  };
+
+  const create = (e) => {
+    e.preventDefault();
+    run(async () => {
+      const ws = await call('', 'POST', { name: newName });
+      setNewName('');
+      onToast(`Workspace “${ws.name}” created`, 'ok');
+      onChanged();
+    });
+  };
+
+  return (
+    <>
+      <section className="settings-card">
+        <h2>Workspaces</h2>
+        <p className="settings-help">Group your projects, for example “College”, “Freelance” and “Personal”. Switch between them from the top of the sidebar.</p>
+        <ul className="settings-projects">
+          {workspaces.map((w) => (
+            <li key={w.id}>
+              {editingId === w.id ? (
+                <form className="settings-row-form ws-rename" onSubmit={(e) => { e.preventDefault(); saveRename(w); }}>
+                  <input className="auth-custom-input" value={editName} maxLength={50} autoFocus
+                    onChange={(e) => setEditName(e.target.value)} disabled={busy} aria-label="Workspace name" />
+                  <button type="submit" className="settings-primary-btn" disabled={busy}>Save</button>
+                  <button type="button" className="settings-secondary-btn" onClick={() => setEditingId(null)}>Cancel</button>
+                </form>
+              ) : (
+                <>
+                  <div>
+                    <div className="settings-project-title">
+                      {w.name} {w.is_default && <span className="badge badge-muted">Default</span>}
+                    </div>
+                    <div className="settings-help">{w.project_count} project{w.project_count === 1 ? '' : 's'}</div>
+                  </div>
+                  <div className="settings-project-actions">
+                    <button className="settings-link-btn" onClick={() => { setEditingId(w.id); setEditName(w.name); setError(''); }}>Rename</button>
+                    {!w.is_default && (
+                      <button className="settings-link-btn danger" onClick={() => remove(w)} disabled={busy}>Delete</button>
+                    )}
+                  </div>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+        {error && <div className="auth-error-msg" role="alert">{error}</div>}
+      </section>
+
+      <section className="settings-card">
+        <h2>New workspace</h2>
+        {isGuest ? (
+          <p className="settings-help">Create a free account to add more workspaces.</p>
+        ) : (
+          <form className="settings-row-form" onSubmit={create}>
+            <input className="auth-custom-input" value={newName} maxLength={50} placeholder="e.g. College"
+              onChange={(e) => setNewName(e.target.value)} disabled={busy} aria-label="New workspace name" />
+            <button type="submit" className="settings-primary-btn" disabled={busy || !newName.trim()}>Create</button>
+          </form>
+        )}
       </section>
     </>
   );

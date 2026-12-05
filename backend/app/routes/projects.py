@@ -7,9 +7,16 @@ from backend.app.core.dependencies import get_current_user
 from backend.app.db_models.user import User
 from backend.app.schemas.project import ProjectCreate, ProjectOut, GeneratedArtifactCreate
 from backend.app.services import limits
+from backend.app.services import workspace_service as ws_service
 from backend.app.services.project_service import create_project, list_projects, get_project, delete_project, update_project
 
 router = APIRouter()
+
+
+def _out(project, workspace_id: int) -> ProjectOut:
+    out = ProjectOut.model_validate(project)
+    out.workspace_id = workspace_id
+    return out
 
 @router.post("/", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
 def save_project(
@@ -18,8 +25,12 @@ def save_project(
     current_user: User = Depends(get_current_user)
 ):
     limits.check_new_project(db, current_user)
+    ws = ws_service.resolve(db, current_user, project_in.workspace_id)
     try:
-        return create_project(db, project_in, current_user.id)
+        project = create_project(db, project_in, current_user.id)
+        ws_service.assign(db, project, ws)
+        db.commit()
+        return _out(project, ws.id)
     except SQLAlchemyError as e:
         db.rollback()
         raise HTTPException(
@@ -29,11 +40,15 @@ def save_project(
 
 @router.get("/", response_model=List[ProjectOut])
 def get_all_projects(
+    workspace_id: Optional[int] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    """All your projects, or only those in one workspace (?workspace_id=)."""
+    default_id = ws_service.ensure_default(db, current_user).id
+    ws = ws_service.get_owned(db, current_user, workspace_id) if workspace_id else None
     try:
-        return list_projects(db, current_user.id)
+        return [_out(p, p.workspace_id or default_id) for p in list_projects(db, current_user.id, ws, current_user)]
     except SQLAlchemyError as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -53,7 +68,7 @@ def get_project_by_id(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Project not found"
             )
-        return project
+        return _out(project, project.workspace_id or ws_service.ensure_default(db, current_user).id)
     except HTTPException:
         raise
     except SQLAlchemyError as e:
@@ -111,7 +126,7 @@ def update_project_by_id(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Project not found"
             )
-        return project
+        return _out(project, project.workspace_id or ws_service.ensure_default(db, current_user).id)
     except HTTPException:
         raise
     except SQLAlchemyError as e:

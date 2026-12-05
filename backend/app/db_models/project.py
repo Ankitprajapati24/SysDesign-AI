@@ -19,6 +19,14 @@ class Project(Base):
     shared_link = relationship("SharedLink", back_populates="project", uselist=False, cascade="all, delete-orphan")
     versions = relationship("ProjectVersion", back_populates="project", cascade="all, delete-orphan",
                             order_by="ProjectVersion.version")
+    workspace_link = relationship("WorkspaceProject", uselist=False, cascade="all, delete-orphan",
+                                  primaryjoin="Project.id == WorkspaceProject.project_id",
+                                  foreign_keys="WorkspaceProject.project_id")
+
+    @property
+    def workspace_id(self):
+        """None means the owner's default workspace."""
+        return self.workspace_link.workspace_id if self.workspace_link else None
 
 class GeneratedArtifact(Base):
     __tablename__ = "generated_artifacts"

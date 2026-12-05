@@ -18,6 +18,7 @@ from backend.app.services import limits
 from backend.app.services.design_model import diff_models
 from backend.app.services.project_service import get_project
 from backend.app.services.prompt_builder import build_edit_prompt, build_main_prompt
+from backend.app.services import workspace_service as ws_service
 
 logger = logging.getLogger("designdoc")
 router = APIRouter()
@@ -72,10 +73,14 @@ def generate_artifacts(
     _enforce_generation_limits(request, current_user)
     limits.check_new_project(db, current_user)
     limits.check_ai(db, current_user)
+    # Check the workspace before the (slow, limited) AI call, not after.
+    workspace = ws_service.resolve(db, current_user, project.workspace_id)
     result = _run(lambda err: build_main_prompt(project.description, err))
     limits.record_ai(db, current_user, "generate")
     try:
         saved, version = pipeline.create_project(db, current_user.id, project.description, result)
+        ws_service.assign(db, saved, workspace)
+        db.commit()
     except Exception:
         db.rollback()
         logger.error(f"Saving generated project failed: {traceback.format_exc()}")

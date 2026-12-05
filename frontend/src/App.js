@@ -34,6 +34,11 @@ function App() {
 
   const [token, setToken] = useState("");
   const [user, setUser] = useState(null);
+  // Workspaces: named groups of projects; the sidebar shows one at a time.
+  const [workspaces, setWorkspaces] = useState([]);
+  const [currentWorkspaceId, setCurrentWorkspaceId] = useState(null);
+  const workspaceRef = useRef(null);
+  const [settingsSection, setSettingsSection] = useState("profile");
   // Soft email verification: null, or { justSignedUp } while the popup is open.
   const [verifyModal, setVerifyModal] = useState(null);
 
@@ -221,6 +226,9 @@ function App() {
     setUsage(null);
     setVerifyModal(null);
     prefsLoaded.current = false;
+    workspaceRef.current = null;
+    setWorkspaces([]);
+    setCurrentWorkspaceId(null);
     setProjects([]);
     setCurrentProjectId(null);
     setCurrentArtifacts(null);
@@ -282,16 +290,73 @@ function App() {
 
   const loadProjects = async (authToken) => {
     try {
-      const res = await apiFetch(`${API_BASE}/api/projects/`, {
+      const ws = workspaceRef.current;
+      const res = await apiFetch(`${API_BASE}/api/projects/${ws ? `?workspace_id=${ws}` : ""}`, {
         headers: { Authorization: `Bearer ${authToken || token}` }
       });
       const data = await res.json();
       if (res.ok) {
         setProjects(Array.isArray(data) ? data : []);
+      } else if (res.status === 404 && workspaceRef.current) {
+        // The workspace was deleted (e.g. on another device): reload the list.
+        workspaceRef.current = null;
+        loadWorkspaces();
       }
     } catch {
       showToast("Failed to load projects sidebar", "err");
     }
+  };
+
+  // Loads the workspace list, picks this browser's last workspace (or the
+  // default), then loads its projects.
+  const loadWorkspaces = async (preferId) => {
+    try {
+      const res = await apiFetch(`${API_BASE}/api/workspaces`);
+      if (!res.ok) return;
+      const list = await res.json();
+      setWorkspaces(list);
+      const wanted = preferId ?? workspaceRef.current ?? Number(localStorage.getItem("workspace-id"));
+      const chosen = list.find(w => w.id === wanted) || list.find(w => w.is_default) || list[0];
+      if (chosen) {
+        workspaceRef.current = chosen.id;
+        setCurrentWorkspaceId(chosen.id);
+        localStorage.setItem("workspace-id", String(chosen.id));
+      }
+      loadProjects();
+    } catch { }
+  };
+
+  const refreshWorkspaceCounts = async () => {
+    try {
+      const res = await apiFetch(`${API_BASE}/api/workspaces`);
+      if (res.ok) setWorkspaces(await res.json());
+    } catch { }
+  };
+
+  const switchWorkspace = (id) => {
+    workspaceRef.current = id;
+    setCurrentWorkspaceId(id);
+    localStorage.setItem("workspace-id", String(id));
+    handleNewProject();
+    setProjects([]);
+    loadProjects();
+  };
+
+  const createWorkspace = async (name) => {
+    const res = await apiFetch(`${API_BASE}/api/workspaces`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(Array.isArray(data.detail)
+        ? data.detail.map(d => d.msg?.replace(/^Value error, /, "")).join(" ")
+        : data.detail || "Could not create the workspace");
+    }
+    showToast(`Workspace “${data.name}” created`, "ok");
+    handleNewProject();
+    await loadWorkspaces(data.id);
   };
 
   const handleAuthSuccess = (accessToken, loggedInUser, refreshToken = "", { goTo = "/app", justSignedUp = false } = {}) => {
@@ -301,7 +366,7 @@ function App() {
     userRef.current = loggedInUser;
     setToken(accessToken);
     setUser(loggedInUser);
-    loadProjects(accessToken);
+    loadWorkspaces();
     loadUsage();
     loadAccount();
     // After login from /login or /signup, open the workspace; on page load keep the URL.
@@ -512,6 +577,7 @@ function App() {
       });
       if (res.ok) {
         showToast("Project deleted", "ok");
+        refreshWorkspaceCounts();
         if (currentProjectId === id) {
           handleNewProject();
         }
@@ -692,7 +758,7 @@ function App() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ description: promptText })
+        body: JSON.stringify({ description: promptText, workspace_id: workspaceRef.current })
       });
 
       const result = await res.json();
@@ -722,6 +788,7 @@ function App() {
 
       // Automatically reload projects sidebar so new auto-saved project appears
       loadProjects();
+      refreshWorkspaceCounts();
       loadUsage();
       if (result["Project ID"]) {
         setCurrentProjectId(result["Project ID"]);
@@ -943,14 +1010,20 @@ function App() {
       <>
         <AccountSettings
           user={user}
-          projects={projects}
           colorMode={colorMode} setColorMode={setColorMode}
           accent={accent} setAccent={setAccent}
           chatSide={chatSide} setChatSide={setChatSide}
           defaultTab={defaultTab} setDefaultTab={setDefaultTab}
           onResetPanelWidth={() => { localStorage.removeItem("panel-width"); setPanelWidth(480); }}
           onBack={() => navigate("/app")}
-          onOpenProject={(p) => { navigate("/app"); handleSelectProject(p); }}
+          onOpenProject={(p) => {
+            if (p.workspace_id && p.workspace_id !== workspaceRef.current) switchWorkspace(p.workspace_id);
+            navigate("/app");
+            handleSelectProject(p);
+          }}
+          workspaces={workspaces}
+          initialSection={settingsSection}
+          onWorkspacesChanged={() => loadWorkspaces()}
           onVerifyEmail={() => setVerifyModal({ justSignedUp: false })}
           onUserChange={updateUserFields}
           onNewTokens={handleNewTokens}
@@ -1010,7 +1083,12 @@ function App() {
         onDeleteProject={handleDeleteProject}
         onRenameProject={handleRenameProject}
         onViewAdmin={() => navigate("/admin")}
-        onOpenSettings={() => navigate("/settings")}
+        onOpenSettings={() => { setSettingsSection("profile"); navigate("/settings"); }}
+        workspaces={workspaces}
+        currentWorkspaceId={currentWorkspaceId}
+        onSwitchWorkspace={switchWorkspace}
+        onCreateWorkspace={createWorkspace}
+        onManageWorkspaces={() => { setSettingsSection("workspaces"); navigate("/settings"); }}
         onLogout={handleLogout}
         accent={accent}
         setAccent={setAccent}

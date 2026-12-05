@@ -26,8 +26,13 @@ def create_project(db: Session, project_in: ProjectCreate, user_id: int) -> Proj
     db.refresh(db_project)
     return db_project
 
-def list_projects(db: Session, user_id: int) -> List[Project]:
-    return db.query(Project).options(joinedload(Project.artifacts)).filter(Project.user_id == user_id).order_by(Project.created_at.desc()).all()
+def list_projects(db: Session, user_id: int, workspace=None, user=None) -> List[Project]:
+    query = db.query(Project).options(joinedload(Project.artifacts), joinedload(Project.workspace_link)) \
+        .filter(Project.user_id == user_id)
+    if workspace is not None:
+        from backend.app.services.workspace_service import filter_projects
+        query = filter_projects(db, user, query, workspace)
+    return query.order_by(Project.created_at.desc()).all()
 
 def get_project(db: Session, project_id: int, user_id: int) -> Optional[Project]:
     return db.query(Project).options(joinedload(Project.artifacts)).filter(Project.id == project_id, Project.user_id == user_id).first()

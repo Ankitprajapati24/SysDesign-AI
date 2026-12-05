@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Logo from './Logo';
+import WorkspaceSwitcher from './WorkspaceSwitcher';
 
 const ACCENTS = [
   { name: 'blue', color: '#2f81f7', label: 'Blue' },
@@ -19,6 +20,11 @@ export default function Sidebar({
   onRenameProject,
   onViewAdmin,
   onOpenSettings,
+  workspaces = [],
+  currentWorkspaceId,
+  onSwitchWorkspace,
+  onCreateWorkspace,
+  onManageWorkspaces,
   onLogout,
   accent,
   setAccent,
@@ -111,6 +117,15 @@ export default function Sidebar({
       </div>
 
       {/* Projects list */}
+      <WorkspaceSwitcher
+        workspaces={workspaces}
+        currentId={currentWorkspaceId}
+        isGuest={user?.role === 'guest'}
+        onSwitch={(id) => { onSwitchWorkspace(id); }}
+        onCreate={onCreateWorkspace}
+        onManage={onManageWorkspaces}
+      />
+
       <div className="sidebar-section-label">Projects</div>
       <div className="sidebar-list">
         {projects.length === 0 ? (

@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     MAX_PROJECTS_GUEST: int = 2
     MAX_PROJECTS_USER: int = 20
     MAX_PROJECTS_UNVERIFIED: int = 3
+    MAX_WORKSPACES: int = 10
     # Reject made-up or temporary email domains at signup (DNS lookup).
     EMAIL_DOMAIN_CHECK: bool = True
     # Password reset email (Brevo transactional API; Render's free plan blocks SMTP).
