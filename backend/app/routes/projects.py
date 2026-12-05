@@ -6,6 +6,7 @@ from backend.app.core.database import get_db
 from backend.app.core.dependencies import get_current_user
 from backend.app.db_models.user import User
 from backend.app.schemas.project import ProjectCreate, ProjectOut, GeneratedArtifactCreate
+from backend.app.services import limits
 from backend.app.services.project_service import create_project, list_projects, get_project, delete_project, update_project
 
 router = APIRouter()
@@ -16,6 +17,7 @@ def save_project(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    limits.check_new_project(db, current_user)
     try:
         return create_project(db, project_in, current_user.id)
     except SQLAlchemyError as e:

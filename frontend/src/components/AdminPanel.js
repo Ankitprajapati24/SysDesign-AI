@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { API_BASE } from '../config';
+import { apiFetch } from '../utils/api';
 
 export default function AdminPanel({ token, onCloseAdmin, onToast }) {
   const [stats, setStats] = useState(null);
@@ -27,18 +28,18 @@ export default function AdminPanel({ token, onCloseAdmin, onToast }) {
       const headers = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
-      const statsRes = await fetch(`${API_BASE}/api/admin/stats`, { headers });
+      const statsRes = await apiFetch(`${API_BASE}/api/admin/stats`, { headers });
       const sr = await statsRes.json();
       if (sr.success) setStats(sr.data);
 
       const usersUrl = search 
         ? `${API_BASE}/api/admin/users?search=${encodeURIComponent(search)}`
         : `${API_BASE}/api/admin/users`;
-      const usersRes = await fetch(usersUrl, { headers });
+      const usersRes = await apiFetch(usersUrl, { headers });
       const ur = await usersRes.json();
       if (ur.success) setUsers(ur.data.items || []);
 
-      const projectsRes = await fetch(`${API_BASE}/api/admin/projects`, { headers });
+      const projectsRes = await apiFetch(`${API_BASE}/api/admin/projects`, { headers });
       const pr = await projectsRes.json();
       if (pr.success) setProjects(pr.data.items || []);
       
@@ -55,7 +56,7 @@ export default function AdminPanel({ token, onCloseAdmin, onToast }) {
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
       // 1. Fetch Stats
-      const statsRes = await fetch(`${API_BASE}/api/admin/stats`, { headers });
+      const statsRes = await apiFetch(`${API_BASE}/api/admin/stats`, { headers });
       const sr = await statsRes.json();
       if (sr.success) setStats(sr.data);
 
@@ -63,12 +64,12 @@ export default function AdminPanel({ token, onCloseAdmin, onToast }) {
       const usersUrl = search 
         ? `${API_BASE}/api/admin/users?search=${encodeURIComponent(search)}`
         : `${API_BASE}/api/admin/users`;
-      const usersRes = await fetch(usersUrl, { headers });
+      const usersRes = await apiFetch(usersUrl, { headers });
       const ur = await usersRes.json();
       if (ur.success) setUsers(ur.data.items || []);
 
       // 3. Fetch Projects
-      const projectsRes = await fetch(`${API_BASE}/api/admin/projects`, { headers });
+      const projectsRes = await apiFetch(`${API_BASE}/api/admin/projects`, { headers });
       const pr = await projectsRes.json();
       if (pr.success) setProjects(pr.data.items || []);
       
@@ -87,7 +88,7 @@ export default function AdminPanel({ token, onCloseAdmin, onToast }) {
         ...(token ? { Authorization: `Bearer ${token}` } : {})
       };
       
-      const res = await fetch(`${API_BASE}/api/admin/users/${user.id}`, {
+      const res = await apiFetch(`${API_BASE}/api/admin/users/${user.id}`, {
         method: 'PATCH',
         headers,
         body: JSON.stringify({ is_active: !user.is_active })
@@ -114,7 +115,7 @@ export default function AdminPanel({ token, onCloseAdmin, onToast }) {
         ...(token ? { Authorization: `Bearer ${token}` } : {})
       };
       
-      const res = await fetch(`${API_BASE}/api/admin/users/${user.id}`, {
+      const res = await apiFetch(`${API_BASE}/api/admin/users/${user.id}`, {
         method: 'PATCH',
         headers,
         body: JSON.stringify({ role: newRole })
@@ -140,7 +141,7 @@ export default function AdminPanel({ token, onCloseAdmin, onToast }) {
         ...(token ? { Authorization: `Bearer ${token}` } : {})
       };
       
-      const res = await fetch(`${API_BASE}/api/admin/users/${userId}`, {
+      const res = await apiFetch(`${API_BASE}/api/admin/users/${userId}`, {
         method: 'DELETE',
         headers
       });

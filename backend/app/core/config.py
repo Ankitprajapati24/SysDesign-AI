@@ -25,6 +25,18 @@ class Settings(BaseSettings):
     LOGIN_ATTEMPTS_PER_15_MIN: int = 10
     MAX_DESCRIPTION_CHARS: int = 5000
     FRONTEND_URL: str = "http://localhost:5173"
+    # Per-account limits (admins are unlimited). AI = generate + edit calls,
+    # counted over a rolling 24 hours and stored in the database.
+    DAILY_AI_LIMIT_GUEST: int = 3
+    DAILY_AI_LIMIT_USER: int = 15
+    MAX_PROJECTS_GUEST: int = 2
+    MAX_PROJECTS_USER: int = 20
+    # Password reset email (Brevo transactional API; Render's free plan blocks SMTP).
+    # Without BREVO_API_KEY the reset link is only written to the server log.
+    BREVO_API_KEY: Optional[str] = None
+    EMAIL_FROM: Optional[str] = None
+    EMAIL_FROM_NAME: str = "ArcFlow"
+    PASSWORD_RESET_MINUTES: int = 30
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

@@ -1,14 +1,18 @@
+import hashlib
+import secrets
 from datetime import datetime, timedelta
 from fastapi import HTTPException, status
 from jose import jwt, JWTError
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from backend.app.core.config import settings
-from backend.app.core.security import get_password_hash, verify_password, create_access_token, create_refresh_token
-from backend.app.db_models.user import User, RefreshToken
+from backend.app.core.security import get_password_hash, verify_password, create_access_token, create_refresh_token, password_version
+from backend.app.db_models.user import User, RefreshToken, PasswordResetToken
 from backend.app.schemas.auth import UserCreate, UserLogin, Token
 
 def register_user(db: Session, user_in: UserCreate) -> User:
-    existing_user = db.query(User).filter(User.email == user_in.email).first()
+    email = user_in.email.lower()
+    existing_user = db.query(User).filter(func.lower(User.email) == email).first()
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -16,7 +20,7 @@ def register_user(db: Session, user_in: UserCreate) -> User:
         )
     
     db_user = User(
-        email=user_in.email,
+        email=email,
         hashed_password=get_password_hash(user_in.password),
         is_active=True
     )
@@ -51,7 +55,7 @@ def create_guest_user(db: Session, name: str = "Guest") -> User:
     return db_user
 
 def authenticate_user(db: Session, user_in: UserLogin) -> User:
-    user = db.query(User).filter(User.email == user_in.email).first()
+    user = db.query(User).filter(func.lower(User.email) == user_in.email.lower()).first()
     if not user or not verify_password(user_in.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -64,8 +68,13 @@ def authenticate_user(db: Session, user_in: UserLogin) -> User:
         )
     return user
 
+def _access_token(db: Session, user_id: int) -> str:
+    user = db.query(User).filter(User.id == user_id).first()
+    return create_access_token(subject=user_id, pv=password_version(user.hashed_password) if user else "")
+
+
 def create_user_tokens(db: Session, user_id: int) -> Token:
-    access_token = create_access_token(subject=user_id)
+    access_token = _access_token(db, user_id)
     refresh_token_str = create_refresh_token(subject=user_id)
     
     expires_at = datetime.utcnow() + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
@@ -110,7 +119,12 @@ def refresh_user_token(db: Session, refresh_token: str) -> Token:
         raise credentials_exception
         
     user_id_int = int(user_id)
-    new_access_token = create_access_token(subject=user_id_int)
+    user = db.query(User).filter(User.id == user_id_int).first()
+    if not user or not user.is_active:
+        db_token.is_revoked = True
+        db.commit()
+        raise credentials_exception
+    new_access_token = _access_token(db, user_id_int)
     new_refresh_token_str = create_refresh_token(subject=user_id_int)
     
     db_token.is_revoked = True
@@ -136,3 +150,43 @@ def revoke_refresh_token(db: Session, refresh_token: str) -> bool:
         db.commit()
         return True
     return False
+
+
+def revoke_all_refresh_tokens(db: Session, user_id: int) -> None:
+    db.query(RefreshToken).filter(
+        RefreshToken.user_id == user_id, RefreshToken.is_revoked == False  # noqa: E712
+    ).update({"is_revoked": True})
+
+
+def create_password_reset(db: Session, user: User) -> str:
+    """Returns the raw token (sent by email); only its hash is stored."""
+    raw = secrets.token_urlsafe(32)
+    db.query(PasswordResetToken).filter(
+        PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None)
+    ).update({"used_at": datetime.utcnow()})  # only the newest link works
+    db.add(PasswordResetToken(
+        user_id=user.id,
+        token_hash=_hash(raw),
+        expires_at=datetime.utcnow() + timedelta(minutes=settings.PASSWORD_RESET_MINUTES),
+    ))
+    db.commit()
+    return raw
+
+
+def reset_password(db: Session, raw_token: str, new_password: str) -> User:
+    invalid = HTTPException(status_code=400, detail="This reset link is invalid or has expired. Please request a new one.")
+    row = db.query(PasswordResetToken).filter(PasswordResetToken.token_hash == _hash(raw_token)).first()
+    if not row or row.used_at is not None or row.expires_at < datetime.utcnow():
+        raise invalid
+    user = db.query(User).filter(User.id == row.user_id).first()
+    if not user or not user.is_active:
+        raise invalid
+    user.hashed_password = get_password_hash(new_password)
+    row.used_at = datetime.utcnow()
+    revoke_all_refresh_tokens(db, user.id)  # sign out every other device
+    db.commit()
+    return user
+
+
+def _hash(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()

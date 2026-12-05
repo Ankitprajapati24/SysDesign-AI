@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 from typing import Any, Union
+import hashlib
 import uuid
 import bcrypt
 from jose import jwt
@@ -15,12 +16,20 @@ def get_password_hash(password: str) -> str:
     password = password[:72]
     return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
 
-def create_access_token(subject: Union[str, Any], expires_delta: timedelta = None) -> str:
+def password_version(hashed_password: str) -> str:
+    """Short fingerprint of the password hash. Access tokens carry it, so
+    changing the password signs the user out everywhere at once."""
+    return hashlib.sha256((hashed_password or "").encode()).hexdigest()[:12]
+
+
+def create_access_token(subject: Union[str, Any], expires_delta: timedelta = None, pv: str = "") -> str:
     if expires_delta:
         expire = datetime.utcnow() + expires_delta
     else:
         expire = datetime.utcnow() + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode = {"exp": expire, "sub": str(subject), "type": "access", "jti": uuid.uuid4().hex}
+    if pv:
+        to_encode["pv"] = pv
     encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
     return encoded_jwt
 
