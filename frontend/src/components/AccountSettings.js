@@ -4,13 +4,6 @@ import { apiFetch } from '../utils/api';
 import Logo from './Logo';
 import PasswordInput from './PasswordInput';
 
-const ACCENTS = [
-  { name: 'orange', color: '#ff5b24', label: 'Orange (default)' },
-  { name: 'blue', color: '#2f81f7', label: 'Blue' },
-  { name: 'green', color: '#2da44e', label: 'Green' },
-  { name: 'purple', color: '#8b5cf6', label: 'Purple' },
-  { name: 'pink', color: '#db2777', label: 'Pink' },
-];
 
 const TABS = [
   { value: 'srs', label: 'SRS document' },
@@ -56,7 +49,7 @@ function guestName(email) {
 }
 
 export default function AccountSettings({
-  user, colorMode, setColorMode, accent, setAccent, chatSide, setChatSide,
+  user, chatSide, setChatSide,
   defaultTab, setDefaultTab, onResetPanelWidth, onBack, onOpenProject, onVerifyEmail,
   onUserChange, onNewTokens, onToast, workspaces = [], initialSection = 'profile', onWorkspacesChanged,
   onOpenFeedback, onReportsSeen,
@@ -100,7 +93,7 @@ export default function AccountSettings({
             <SecuritySection isGuest={isGuest} onNewTokens={onNewTokens} onToast={onToast} />
           )}
           {section === 'preferences' && (
-            <PreferencesSection colorMode={colorMode} setColorMode={setColorMode} accent={accent} setAccent={setAccent}
+            <PreferencesSection
               chatSide={chatSide} setChatSide={setChatSide} defaultTab={defaultTab} setDefaultTab={setDefaultTab}
               onResetPanelWidth={() => { onResetPanelWidth(); onToast('Panel width reset', 'ok'); }} />
           )}
@@ -319,30 +312,10 @@ function SecuritySection({ isGuest, onNewTokens, onToast }) {
   );
 }
 
-function PreferencesSection({ colorMode, setColorMode, accent, setAccent, chatSide, setChatSide, defaultTab, setDefaultTab, onResetPanelWidth }) {
+function PreferencesSection({ chatSide, setChatSide, defaultTab, setDefaultTab, onResetPanelWidth }) {
   return (
     <>
-      <p className="settings-help settings-sync-note">Saved to your account, so they follow you to any device.</p>
-
-      <section className="settings-card">
-        <h2>Theme</h2>
-        <div className="settings-segment" role="radiogroup" aria-label="Theme">
-          {['dark', 'light'].map((m) => (
-            <button key={m} role="radio" aria-checked={colorMode === m}
-              className={colorMode === m ? 'active' : ''} onClick={() => setColorMode(m)}>
-              {m === 'dark' ? 'Dark' : 'Light'}
-            </button>
-          ))}
-        </div>
-        <h3>Accent colour</h3>
-        <div className="settings-swatches" role="radiogroup" aria-label="Accent colour">
-          {ACCENTS.map((a) => (
-            <button key={a.name} role="radio" aria-checked={accent === a.name} aria-label={a.label} title={a.label}
-              className={`settings-swatch ${accent === a.name ? 'active' : ''}`} style={{ background: a.color }}
-              onClick={() => setAccent(a.name)} />
-          ))}
-        </div>
-      </section>
+      <p className="settings-help settings-sync-note">These apply only to your account and follow you to any device. Dark/light mode is the toggle at the top of the app.</p>
 
       <section className="settings-card">
         <h2>Layout</h2>

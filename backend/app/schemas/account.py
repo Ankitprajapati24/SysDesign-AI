@@ -3,23 +3,19 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-Theme = Literal["dark", "light"]
-Accent = Literal["orange", "blue", "green", "purple", "pink"]
 ChatSide = Literal["left", "right"]
 DefaultTab = Literal["srs", "architecture", "erd", "class", "sequence", "flowchart", "usecase", "activity", "dfd", "sql"]
 
 
 class Preferences(BaseModel):
-    theme: Theme = "dark"
-    accent: Accent = "orange"  # brand default
+    """Per-user layout preferences. Theme and brand colour are not user
+    settings (old saved values for them are ignored)."""
     chat_side: ChatSide = "left"
     default_tab: DefaultTab = "srs"
 
 
 class PreferencesUpdate(BaseModel):
     """Partial update: only the fields sent are changed."""
-    theme: Optional[Theme] = None
-    accent: Optional[Accent] = None
     chat_side: Optional[ChatSide] = None
     default_tab: Optional[DefaultTab] = None
 

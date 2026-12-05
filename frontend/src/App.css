@@ -22,7 +22,8 @@
   --text-sec:  #5f6368;
   --text-ter:  #70757a;
 
-  /* Accent (Mockup Orange) */
+  /* Brand colour: the same for every user. To change it, edit --accent,
+     --accent-light and --accent-hover here and in body.dark below. */
   --accent:       #ff5b24;
   --accent-light: rgba(255, 91, 36, 0.08);
   --accent-hover: #e04a16;
@@ -80,33 +81,6 @@ body.dark {
 }
 
 /* ---------- Accent Color Overrides ---------- */
-/* Orange is the brand default; the others are a user preference (Settings → Preferences). */
-body.accent-orange {
-  --accent:       #ff5b24;
-  --accent-light: rgba(255, 91, 36, 0.08);
-  --accent-hover: #e04a16;
-}
-body.accent-blue {
-  --accent:       #2f81f7;
-  --accent-light: rgba(47, 129, 247, 0.1);
-  --accent-hover: #1f6feb;
-}
-body.accent-green {
-  --accent:       #2da44e;
-  --accent-light: rgba(45, 164, 78, 0.1);
-  --accent-hover: #218739;
-}
-body.accent-purple {
-  --accent:       #8b5cf6;
-  --accent-light: rgba(139, 92, 246, 0.1);
-  --accent-hover: #7c3aed;
-}
-body.accent-pink {
-  --accent:       #db2777;
-  --accent-light: rgba(219, 39, 119, 0.1);
-  --accent-hover: #be185d;
-}
-
 /* ---------- Reset ---------- */
 *, *::before, *::after {
   box-sizing: border-box;
