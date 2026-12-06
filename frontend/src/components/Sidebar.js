@@ -97,7 +97,7 @@ export default function Sidebar({
                 background: 'none',
                 border: 'none',
                 color: 'var(--text-sec)',
-                cursor: 'pointer',
+                cursor: 'var(--cursor-hand)',
                 fontSize: '18px',
                 padding: '4px 6px',
                 lineHeight: 1,
@@ -181,7 +181,7 @@ export default function Sidebar({
           <p style={{ margin: '0 0 8px 0', color: 'var(--text-sec)', lineHeight: '1.4' }}>Save your projects permanently by converting to a free account.</p>
           <button
             className="sidebar-convert-btn"
-            style={{ width: '100%', background: 'var(--accent, #2f81f7)', color: '#fff', border: 'none', padding: '6px', borderRadius: '4px', cursor: 'pointer', fontWeight: '500' }}
+            style={{ width: '100%', background: 'var(--accent, #2f81f7)', color: '#fff', border: 'none', padding: '6px', borderRadius: '4px', cursor: 'var(--cursor-hand)', fontWeight: '500' }}
             onClick={onConvertGuest}
           >
             Upgrade Account
