@@ -22,6 +22,7 @@ import SQLView from "./components/SQLView";
 import Landing from "./components/Landing";
 import ArtifactLoading from "./components/ArtifactLoading";
 import Logo from "./components/Logo";
+import ThemeToggle from "./components/ThemeToggle";
 import "./App.css";
 
 const AUTH_PATHS = {
@@ -1125,6 +1126,8 @@ function App() {
           onBack={() => navigate(userRef.current ? "/app" : "/")}
           onFeedback={() => openFeedback("idea")}
           initialSheet={deckSheet}
+          colorMode={colorMode}
+          onToggleTheme={() => setColorMode(colorMode === "dark" ? "light" : "dark")}
         />
         {overlays()}
       </>
@@ -1261,24 +1264,7 @@ function App() {
             />
           </div>
           <div className="chat-header-right" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div className="mode-toggle chat-theme-toggle" style={{ marginRight: '4px' }}>
-              <button
-                type="button"
-                className={`mode-btn ${colorMode === 'dark' ? 'active' : ''}`}
-                onClick={() => setColorMode('dark')}
-                title="Dark mode"
-              >
-                Dark
-              </button>
-              <button
-                type="button"
-                className={`mode-btn ${colorMode === 'light' ? 'active' : ''}`}
-                onClick={() => setColorMode('light')}
-                title="Light mode"
-              >
-                Light
-              </button>
-            </div>
+            <ThemeToggle colorMode={colorMode} onToggle={() => setColorMode(colorMode === "dark" ? "light" : "dark")} className="chat-theme-toggle" />
             {currentProjectId && (
               <button
                 className="share-btn"
@@ -1489,24 +1475,7 @@ function App() {
             <span className="artifacts-header-title">Artifacts</span>
           </div>
           <div className="artifacts-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div className="mode-toggle" style={{ marginRight: '6px' }}>
-              <button
-                type="button"
-                className={`mode-btn ${colorMode === 'dark' ? 'active' : ''}`}
-                onClick={() => setColorMode('dark')}
-                title="Dark mode"
-              >
-                Dark
-              </button>
-              <button
-                type="button"
-                className={`mode-btn ${colorMode === 'light' ? 'active' : ''}`}
-                onClick={() => setColorMode('light')}
-                title="Light mode"
-              >
-                Light
-              </button>
-            </div>
+            <ThemeToggle colorMode={colorMode} onToggle={() => setColorMode(colorMode === "dark" ? "light" : "dark")} />
             {currentArtifacts && (
               <>
                 {!isSaved && (
@@ -1680,7 +1649,7 @@ function App() {
                 <button
                   type="submit"
                   className="auth-submit-pill-btn"
-                  style={{ width: '100%', padding: '10px', background: 'var(--accent)', border: 'none', borderRadius: '6px', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}
+                  style={{ width: '100%', padding: '10px', background: 'var(--accent)', border: 'none', borderRadius: '6px', color: '#fff', fontWeight: 'bold', cursor: 'var(--cursor-hand)' }}
                   disabled={convertLoading}
                 >
                   {convertLoading ? "Upgrading..." : "Save Progress & Upgrade"}
