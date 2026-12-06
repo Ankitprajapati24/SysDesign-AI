@@ -185,8 +185,8 @@ export default function ArtifactLoading() {
       <div className="loading-trivia-card" style={{
         width: '100%',
         maxWidth: '400px',
-        background: 'var(--accent-light, rgba(255, 91, 36, 0.05))',
-        border: '1px solid rgba(255, 91, 36, 0.15)',
+        background: 'var(--accent-light, rgba(204, 41, 0, 0.05))',
+        border: '1px solid rgba(204, 41, 0, 0.15)',
         borderRadius: '10px',
         padding: '16px',
         position: 'relative',

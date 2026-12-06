@@ -1084,6 +1084,7 @@ function App() {
           }}
           brandName="ArchFlow"
           onOpenDeck={openDeck}
+          onFeedback={openFeedback}
           colorMode={colorMode}
           onToggleTheme={() => setColorMode(colorMode === 'dark' ? 'light' : 'dark')}
         />

@@ -85,7 +85,7 @@ def _feedback_email(to: str, subject: str, intro: str, body: str, outro: str) ->
     safe = _html.escape(body).replace("\n", "<br>")
     html = f"""<div style="font-family:Arial,sans-serif;font-size:15px;color:#222">
 <p>{_html.escape(intro)}</p>
-<div style="border-left:3px solid #ff5b24;padding:8px 14px;margin:14px 0;background:#fafafa">{safe}</div>
+<div style="border-left:3px solid #cc2900;padding:8px 14px;margin:14px 0;background:#fafafa">{safe}</div>
 <p>{_html.escape(outro)}</p>
 <p style="color:#777">Thanks for helping us improve ArcFlow.</p>
 </div>"""

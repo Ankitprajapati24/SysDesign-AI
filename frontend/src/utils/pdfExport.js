@@ -91,7 +91,7 @@ export function openPrintWindow(htmlBody, title, preOpened) {
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        background: #ff5b24;
+        background: #cc2900;
         color: #ffffff;
         font-family: inherit;
         font-weight: 600;
@@ -101,13 +101,13 @@ export function openPrintWindow(htmlBody, title, preOpened) {
         border: none;
         cursor: pointer;
         transition: all 0.2s ease;
-        box-shadow: 0 4px 12px rgba(255, 91, 36, 0.2);
+        box-shadow: 0 4px 12px rgba(204, 41, 0, 0.2);
       }
 
       .btn-download:hover {
-        background: #e04a16;
+        background: #a82200;
         transform: translateY(-1px);
-        box-shadow: 0 6px 16px rgba(255, 91, 36, 0.35);
+        box-shadow: 0 6px 16px rgba(204, 41, 0, 0.35);
       }
 
       .btn-download:active {
@@ -153,7 +153,7 @@ export function openPrintWindow(htmlBody, title, preOpened) {
 
       /* Document styling inside Card */
       .pdf-cover {
-        border-bottom: 2px solid #ff5b24;
+        border-bottom: 2px solid #cc2900;
         padding-bottom: 24px;
         margin-bottom: 32px;
       }
@@ -162,7 +162,7 @@ export function openPrintWindow(htmlBody, title, preOpened) {
         font-size: 10pt;
         font-weight: 700;
         text-transform: uppercase;
-        color: #ff5b24;
+        color: #cc2900;
         letter-spacing: 1.5px;
         margin-bottom: 8px;
       }
@@ -186,7 +186,7 @@ export function openPrintWindow(htmlBody, title, preOpened) {
         color: #0C1126;
         margin: 40px 0 16px;
         padding-bottom: 8px;
-        border-bottom: 2px solid #ff5b24;
+        border-bottom: 2px solid #cc2900;
       }
 
       h3 {
@@ -217,7 +217,7 @@ export function openPrintWindow(htmlBody, title, preOpened) {
         font-size: 9pt;
         text-transform: uppercase;
         letter-spacing: 0.5px;
-        border-bottom: 2px solid #ff5b24;
+        border-bottom: 2px solid #cc2900;
       }
 
       tr:nth-child(even) td {
@@ -227,7 +227,7 @@ export function openPrintWindow(htmlBody, title, preOpened) {
       .req-id {
         font-family: monospace;
         font-weight: 700;
-        color: #ff5b24;
+        color: #cc2900;
       }
 
       ul {

@@ -24,9 +24,9 @@
 
   /* Brand colour: the same for every user. To change it, edit --accent,
      --accent-light and --accent-hover here and in body.dark below. */
-  --accent:       #ff5b24;
-  --accent-light: rgba(255, 91, 36, 0.08);
-  --accent-hover: #e04a16;
+  --accent:       #cc2900;
+  --accent-light: rgba(204, 41, 0, 0.08);
+  --accent-hover: #a82200;
 
   /* Semantic */
   --success:      #137333;
@@ -69,9 +69,9 @@ body.dark {
   --shadow:   0 10px 15px -3px rgba(0, 0, 0, 0.5);
   --shadow-sm: 0 4px 6px -1px rgba(0, 0, 0, 0.5);
   
-  --accent:       #ff5b24;
-  --accent-light: rgba(255, 91, 36, 0.08);
-  --accent-hover: #e04a16;
+  --accent:       #e0401a; /* same red, a touch brighter so it reads on dark */
+  --accent-light: rgba(224, 64, 26, 0.10);
+  --accent-hover: #c5360f;
   
   background-color: #08090c;
   background-image: 
@@ -2025,250 +2025,6 @@ body.light .sql-pre { background: #f6f8fa; }
   .dv-zoom-label { display: none; }
 }
 
-/* ============================================================
-   MINIMAL LANDING PAGE STYLES (ArchFlow)
-   ============================================================ */
-
-/* Default Dark Theme Variable Tokens */
-.landing-minimal-container {
-  --landing-bg: #0d0f14;
-  --landing-text: #e2e4ee;
-  --landing-title: #ffffff;
-  --landing-border: #1e2028;
-  --landing-border-light: #252830;
-  --landing-surface: #111318;
-  --landing-muted: #8b90aa;
-  --landing-muted-dark: #6b7090;
-
-  min-height: 100vh;
-  background-color: var(--landing-bg);
-  color: var(--landing-text);
-  overflow-y: auto;
-  font-family: var(--sans);
-  display: flex;
-  flex-direction: column;
-  transition: background-color 0.2s, color 0.2s;
-}
-
-/* Light Theme Variable Overrides */
-body:not(.dark) .landing-minimal-container {
-  --landing-bg: #ffffff;
-  --landing-text: #212529;
-  --landing-title: #111318;
-  --landing-border: #e9ecef;
-  --landing-border-light: #dee2e6;
-  --landing-surface: #f8f9fa;
-  --landing-muted: #6c757d;
-  --landing-muted-dark: #8b90aa;
-}
-
-.landing-minimal-header {
-  height: 80px;
-  padding: 0 40px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--landing-border);
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  background-color: var(--landing-bg);
-}
-
-.landing-minimal-logo {
-  font-size: 20px;
-  font-weight: 700;
-  cursor: pointer;
-  color: var(--landing-title);
-  letter-spacing: -0.5px;
-}
-
-.landing-minimal-signin {
-  background: none;
-  border: 1px solid var(--landing-border-light);
-  color: var(--landing-text);
-  font-weight: 600;
-  font-size: 14px;
-  cursor: pointer;
-  padding: 8px 18px;
-  border-radius: 6px;
-  transition: all 0.15s;
-}
-
-.landing-minimal-signin:hover {
-  background: var(--landing-surface);
-  border-color: var(--accent);
-  color: var(--landing-title);
-}
-
-.landing-minimal-hero {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 110px 24px 70px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.landing-minimal-title {
-  font-size: 48px;
-  font-weight: 800;
-  line-height: 1.2;
-  letter-spacing: -1.5px;
-  color: var(--landing-title);
-  margin-bottom: 20px;
-}
-
-.gradient-highlight {
-  color: var(--accent);
-}
-
-.landing-minimal-subtitle {
-  font-size: 17px;
-  color: var(--landing-muted);
-  line-height: 1.6;
-  max-width: 640px;
-  margin-bottom: 36px;
-}
-
-.landing-minimal-cta-group {
-  display: flex;
-  gap: 16px;
-}
-
-.landing-minimal-cta-btn {
-  background: var(--accent);
-  color: #fff;
-  padding: 12px 28px;
-  border-radius: 6px;
-  font-weight: 600;
-  border: none;
-  font-size: 15px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  box-shadow: 0 4px 12px rgba(124, 106, 255, 0.2);
-}
-
-.landing-minimal-cta-btn:hover {
-  opacity: 0.95;
-  transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(124, 106, 255, 0.35);
-}
-
-/* Features Grid */
-.landing-minimal-features {
-  max-width: 1000px;
-  margin: 0 auto;
-  width: 100%;
-  padding: 60px 40px;
-  border-top: 1px solid var(--landing-border);
-}
-
-.landing-minimal-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 40px;
-}
-
-.minimal-feature-col {
-  text-align: left;
-}
-
-.minimal-feature-col h3 {
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--landing-title);
-  margin-bottom: 10px;
-}
-
-.minimal-feature-col p {
-  font-size: 13.5px;
-  color: var(--landing-muted);
-  line-height: 1.5;
-}
-
-/* Team Section */
-.landing-minimal-team {
-  max-width: 1000px;
-  margin: 0 auto;
-  width: 100%;
-  padding: 60px 40px;
-  border-top: 1px solid var(--landing-border);
-  text-align: center;
-}
-
-.team-section-title {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--landing-title);
-  margin-bottom: 36px;
-  letter-spacing: -0.3px;
-}
-
-.landing-minimal-team-grid {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 48px;
-}
-
-.team-member-col {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 150px;
-}
-
-.member-name {
-  font-size: 14.5px;
-  font-weight: 600;
-  color: var(--landing-title);
-}
-
-.member-role {
-  font-size: 12px;
-  color: var(--landing-muted-dark);
-  margin-top: 4px;
-}
-
-/* Footer */
-.landing-minimal-footer {
-  text-align: center;
-  padding: 40px 20px;
-  border-top: 1px solid var(--landing-border);
-  font-size: 12px;
-  color: var(--landing-muted-dark);
-  margin-top: auto;
-}
-
-/* Responsive Rules */
-@media (max-width: 768px) {
-  .landing-minimal-header {
-    padding: 0 20px;
-    height: 70px;
-  }
-  .landing-minimal-hero {
-    padding: 70px 20px 50px;
-  }
-  .landing-minimal-title {
-    font-size: 34px;
-    letter-spacing: -1px;
-  }
-  .landing-minimal-subtitle {
-    font-size: 15.5px;
-  }
-  .landing-minimal-features {
-    padding: 40px 20px;
-  }
-  .landing-minimal-grid {
-    gap: 30px;
-  }
-  .landing-minimal-team {
-    padding: 40px 20px;
-  }
-}
-
 /* Hide chat area theme selector on desktop to keep exactly one visible toggle */
 @media (min-width: 769px) {
   .chat-theme-toggle {
@@ -2864,31 +2620,7 @@ body.dark .donts-card .guideline-card-header {
 @keyframes chat-dot { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .chat-typing span { animation: none; opacity: 0.6; } }
 
-/* ── Pitch deck links & developer socials ───────────────── */
-.landing-deck-link {
-  background: none; border: none; color: var(--text-sec); font-size: 14px; font-weight: 600; cursor: pointer; padding: 6px 4px;
-}
-.landing-deck-link:hover { color: var(--accent); }
-.landing-secondary-cta {
-  background: none; border: 1px solid var(--border2); color: var(--text); border-radius: 999px;
-  padding: 12px 22px; font-size: 15px; font-weight: 600; cursor: pointer;
-}
-.landing-secondary-cta:hover { border-color: var(--accent); color: var(--accent); }
-.member-role { display: block; color: var(--text-sec); font-size: 13.5px; margin-top: 2px; }
-.landing-socials { display: flex; gap: 10px; justify-content: center; margin-top: 10px; }
-.landing-socials a {
-  width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border2); display: grid; place-items: center;
-  color: var(--text-sec);
-}
-.landing-socials a:hover { color: var(--accent); border-color: var(--accent); }
-.landing-socials svg { width: 16px; height: 16px; fill: currentColor; }
-.landing-socials.small { margin-top: 0; }
-.landing-socials.small a { width: 28px; height: 28px; }
-.landing-socials.small svg { width: 13px; height: 13px; }
-.landing-about-link { margin-top: 10px; background: none; border: none; color: var(--accent); font-weight: 600; font-size: 14px; cursor: pointer; }
-.landing-footer-links { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; margin-top: 8px; }
-.landing-footer-links > button { background: none; border: none; color: var(--text-sec); font-size: 13px; cursor: pointer; }
-.landing-footer-links > button:hover { color: var(--accent); }
+/* ── Sidebar "About" (opens the pitch deck) ───────────────── */
 .sidebar-about-btn {
   background: none; border: 1px solid var(--border); color: var(--text-sec); border-radius: 6px;
   padding: 6px 10px; font-size: 12.5px; cursor: pointer;
