@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import Logo from './Logo';
-import ThemeToggle from './ThemeToggle';
 import { DEVELOPER, PRICING } from '../data/developer';
 import { SOCIALS } from './SocialLinks';
 import './Deck.css';
@@ -345,7 +344,7 @@ function DeveloperCard({ onFeedback }) {
 
 /* ── Page ────────────────────────────────────────────────────────────── */
 
-export default function Deck({ onStart, onBack, onFeedback, initialSheet, colorMode, onToggleTheme }) {
+export default function Deck({ onStart, onBack, onFeedback, initialSheet }) {
   const [active, setActive] = useState(0);
   const rootRef = useRef(null);
 
@@ -394,7 +393,6 @@ export default function Deck({ onStart, onBack, onFeedback, initialSheet, colorM
           <Logo size={26} showBackground /> <span>ArchFlow</span>
         </button>
         <div className="dk-progress" aria-hidden="true"><span style={{ width: `${((active + 1) / SHEETS.length) * 100}%` }} /></div>
-        {onToggleTheme && <ThemeToggle colorMode={colorMode} onToggle={onToggleTheme} className="dk-theme" />}
         <button type="button" className="dk-btn" onClick={onStart}>Try ArchFlow</button>
       </header>
 

@@ -1,72 +1,51 @@
-/* ArchFlow pitch deck, in the app's theme: the same soft violet/teal glow, frosted
-   cards and red brand colour as the sign-in page. Dark by default; light follows
-   the app's theme setting (body:not(.dark)). Drawings keep the "title block" style. */
+/* ArchFlow pitch deck: "engineering blueprint" style.
+   Deep navy drawing paper with a fine grid, cyan construction lines,
+   ArchFlow orange for emphasis, and a drawing title block on every sheet. */
 
 .dk-root {
-  --dk-bg: #08090c;
-  --dk-bg2: #161821;
-  --dk-glow-a: rgba(139, 92, 246, 0.14);
-  --dk-glow-b: rgba(20, 184, 166, 0.14);
-  --dk-line: #94a3b8;
-  --dk-ink: #ffffff;
-  --dk-muted: #94a3b8;
+  --dk-bg: #0a1424;
+  --dk-bg2: #0e1b31;
+  --dk-grid: rgba(110, 170, 255, 0.07);
+  --dk-grid-strong: rgba(110, 170, 255, 0.13);
+  --dk-line: #5cc8ff;
+  --dk-ink: #e8eef7;
+  --dk-muted: #9fb0c8;
   --dk-accent: #e0401a;
-  --dk-accent-soft: rgba(224, 64, 26, 0.12);
+  --dk-accent-soft: rgba(224, 64, 26, 0.14);
   --dk-good: #3ddc97;
   --dk-bad: #ff6b6b;
-  --dk-warn: #f2c14e;
-  --dk-card: rgba(13, 14, 18, 0.7);
-  --dk-border: rgba(255, 255, 255, 0.1);
-  --dk-bar: rgba(8, 9, 12, 0.78);
-  --dk-chip: rgba(8, 9, 12, 0.6);
-  --dk-core-fill: #2a1512;
+  --dk-card: rgba(14, 27, 49, 0.78);
+  --dk-border: rgba(140, 180, 230, 0.22);
 
   position: fixed; inset: 0; overflow-y: auto; scroll-snap-type: y mandatory;
   scroll-padding-top: 56px; /* sheets snap below the sticky top bar */
   background-color: var(--dk-bg);
   background-image:
-    radial-gradient(circle at 15% 45%, var(--dk-glow-a), transparent 45%),
-    radial-gradient(circle at 85% 55%, var(--dk-glow-b), transparent 45%);
-  background-attachment: fixed;
+    linear-gradient(var(--dk-grid-strong) 1px, transparent 1px),
+    linear-gradient(90deg, var(--dk-grid-strong) 1px, transparent 1px),
+    linear-gradient(var(--dk-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--dk-grid) 1px, transparent 1px);
+  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+  background-attachment: local;
   color: var(--dk-ink);
   font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-body:not(.dark) .dk-root {
-  --dk-bg: #f8f9fa;
-  --dk-bg2: #ffffff;
-  --dk-glow-a: rgba(139, 92, 246, 0.10);
-  --dk-glow-b: rgba(20, 184, 166, 0.10);
-  --dk-line: #64748b;
-  --dk-ink: #111318;
-  --dk-muted: #475569;
-  --dk-accent: #cc2900;
-  --dk-accent-soft: rgba(204, 41, 0, 0.08);
-  --dk-good: #16915c;
-  --dk-bad: #c5221f;
-  --dk-warn: #a86a05;
-  --dk-card: rgba(255, 255, 255, 0.85);
-  --dk-border: rgba(0, 0, 0, 0.1);
-  --dk-bar: rgba(248, 249, 250, 0.82);
-  --dk-chip: rgba(255, 255, 255, 0.8);
-  --dk-core-fill: #fdeee9;
-}
-
 /* Top bar */
 .dk-top {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 16px;
-  padding: 12px 24px; background: var(--dk-bar); backdrop-filter: blur(8px);
+  padding: 12px 24px; background: rgba(10, 20, 36, 0.82); backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--dk-border);
 }
-.dk-brand { display: flex; align-items: center; gap: 8px; background: none; border: 0; color: var(--dk-ink); font-weight: 800; font-size: 16px; cursor: var(--cursor-hand); padding: 0; }
+.dk-brand { display: flex; align-items: center; gap: 8px; background: none; border: 0; color: var(--dk-ink); font-weight: 800; font-size: 16px; cursor: pointer; padding: 0; }
 .dk-progress { flex: 1; height: 3px; background: var(--dk-border); border-radius: 3px; overflow: hidden; }
 .dk-progress span { display: block; height: 100%; background: var(--dk-accent); transition: width 0.4s ease; }
 
 /* Buttons */
 .dk-btn {
   background: var(--dk-accent); color: #fff; border: 1px solid var(--dk-accent); border-radius: 999px;
-  padding: 8px 18px; font-weight: 700; font-size: 14px; cursor: var(--cursor-hand); white-space: nowrap;
+  padding: 8px 18px; font-weight: 700; font-size: 14px; cursor: pointer; white-space: nowrap;
 }
 .dk-btn:hover { filter: brightness(1.08); }
 .dk-btn.big { padding: 13px 26px; font-size: 15.5px; }
@@ -76,7 +55,7 @@ body:not(.dark) .dk-root {
 
 /* Chapter rail */
 .dk-rail { position: fixed; left: 18px; top: 50%; transform: translateY(-50%); z-index: 15; display: flex; flex-direction: column; gap: 10px; }
-.dk-rail button { display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 2px; cursor: var(--cursor-hand); color: var(--dk-muted); }
+.dk-rail button { display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 2px; cursor: pointer; color: var(--dk-muted); }
 .dk-rail-dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--dk-muted); transition: all 0.2s; }
 .dk-rail-label { font-size: 12px; opacity: 0; transform: translateX(-4px); transition: all 0.2s; white-space: nowrap; }
 .dk-rail button:hover .dk-rail-label, .dk-rail button.on .dk-rail-label { opacity: 1; transform: none; }
@@ -99,7 +78,7 @@ body:not(.dark) .dk-root {
 .dk-titleblock {
   position: absolute; right: 24px; bottom: 18px; display: grid; grid-template-columns: auto auto auto;
   border: 1px solid var(--dk-border); font: 600 10.5px/1 ui-monospace, Consolas, monospace; color: var(--dk-muted);
-  letter-spacing: 0.08em; text-transform: uppercase; background: var(--dk-chip);
+  letter-spacing: 0.08em; text-transform: uppercase; background: rgba(10, 20, 36, 0.6);
 }
 .dk-titleblock span { padding: 7px 10px; border-left: 1px solid var(--dk-border); }
 .dk-titleblock span:first-child { border-left: 0; color: var(--dk-accent); }
@@ -113,8 +92,8 @@ body:not(.dark) .dk-root {
 .dk-t-bad { font-size: 13px; font-weight: 700; fill: var(--dk-bad) !important; }
 .dk-t-good { font-size: 13px; font-weight: 700; fill: var(--dk-good) !important; }
 .dk-node rect, .dk-node polygon, .dk-node circle { fill: var(--dk-card); stroke: var(--dk-line); stroke-width: 1.5; }
-.dk-node.core polygon, .dk-node.core circle { fill: var(--dk-core-fill); stroke: var(--dk-accent); stroke-width: 2; } /* solid, so lines stay behind */
-.dk-node.out rect { stroke: var(--dk-border); fill: var(--dk-bg2); }
+.dk-node.core polygon, .dk-node.core circle { fill: #2a1a1a; stroke: var(--dk-accent); stroke-width: 2; } /* solid, so lines stay behind */
+.dk-node.out rect { stroke: var(--dk-border); fill: #101d33; }
 .dk-flow { fill: none; stroke: var(--dk-line); stroke-width: 1.6; stroke-dasharray: 6 6; animation: dk-dash 1.6s linear infinite; opacity: 0.9; }
 .dk-mismatch { fill: none; stroke: var(--dk-bad); stroke-width: 1.6; stroke-dasharray: 3 5; }
 .dk-doc rect { fill: var(--dk-card); stroke: var(--dk-border); stroke-width: 1.2; }
@@ -130,7 +109,7 @@ body:not(.dark) .dk-root {
 .dk-panel { margin: 0; border: 1px solid var(--dk-border); border-radius: 16px; background: var(--dk-card); padding: 16px 16px 8px; }
 .dk-panel figcaption { font-weight: 800; font-size: 14px; margin-bottom: 8px; }
 .dk-panel.bad figcaption::before { content: "✕ "; color: var(--dk-bad); }
-.dk-panel.good { border-color: color-mix(in srgb, var(--dk-good) 40%, transparent); }
+.dk-panel.good { border-color: rgba(61, 220, 151, 0.35); }
 .dk-panel.good figcaption::before { content: "✓ "; color: var(--dk-good); }
 
 /* How it works */
@@ -138,7 +117,7 @@ body:not(.dark) .dk-root {
 .dk-step { position: relative; border: 1px solid var(--dk-border); background: var(--dk-card); border-radius: 18px; padding: 26px 22px 22px; }
 .dk-step:not(:last-child)::after { content: "→"; position: absolute; right: -16px; top: 50%; color: var(--dk-accent); font-size: 20px; transform: translateY(-50%); }
 .dk-step-icon svg { width: 54px; height: 54px; fill: none; stroke: var(--dk-line); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.dk-step-n { position: absolute; top: 18px; right: 20px; font: 800 34px/1 ui-monospace, Consolas, monospace; color: var(--dk-accent); opacity: 0.35; }
+.dk-step-n { position: absolute; top: 18px; right: 20px; font: 800 34px/1 ui-monospace, Consolas, monospace; color: rgba(224, 64, 26, 0.35); }
 .dk-step h3 { margin: 14px 0 6px; font-size: 19px; }
 .dk-step p { margin: 0; color: var(--dk-muted); font-size: 14.5px; line-height: 1.5; }
 
@@ -171,8 +150,8 @@ body:not(.dark) .dk-root {
 .dk-compare thead th.us { border-top: 3px solid var(--dk-accent); }
 .dk-compare td { font-size: 18px; font-weight: 800; }
 .dk-compare td.yes { color: var(--dk-good); }
-.dk-compare td.part { color: var(--dk-warn); font-size: 12px; font-weight: 700; letter-spacing: 0.02em; }
-.dk-compare td.no { color: var(--dk-muted); opacity: 0.6; }
+.dk-compare td.part { color: #f2c14e; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; }
+.dk-compare td.no { color: rgba(159, 176, 200, 0.55); }
 .dk-footnote { font-size: 12px; color: var(--dk-muted); padding: 10px 14px 14px; margin: 0; }
 .dk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
@@ -215,7 +194,7 @@ body:not(.dark) .dk-root {
 .dk-social:hover { border-color: var(--dk-accent); color: var(--dk-accent); }
 .dk-social.primary { background: var(--dk-accent); border-color: var(--dk-accent); color: #fff; }
 .dk-social.placeholder { border-style: dashed; color: var(--dk-muted); font-weight: 500; }
-.dk-dev-note { font-size: 12.5px !important; color: var(--dk-warn) !important; margin: 12px 0 0 !important; }
+.dk-dev-note { font-size: 12.5px !important; color: #f2c14e !important; margin: 12px 0 0 !important; }
 .dk-dev-note code { font-family: ui-monospace, Consolas, monospace; }
 .dk-dev-actions { margin-top: 18px; }
 
