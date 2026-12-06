@@ -101,7 +101,7 @@ export default function ShareModal({ projectId, isOpen, onClose, token, onToast 
                   id="shareUrlInput"
                   className="auth-input"
                   readOnly
-                  style={{ marginBottom: 0, flex: 1, cursor: 'var(--cursor-hand)' }}
+                  style={{ marginBottom: 0, flex: 1, cursor: 'pointer' }}
                   value={`${window.location.origin}/share/${shareData.share_token}`}
                   onClick={(e) => e.target.select()}
                 />

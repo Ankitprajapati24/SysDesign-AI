@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { API_BASE } from '../config';
 import Logo from './Logo';
-import ThemeToggle from './ThemeToggle';
 import PasswordInput from './PasswordInput';
 
 export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChange, onGoBack, colorMode, onToggleTheme, onGuestLogin }) {
@@ -217,7 +216,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
   return (
     <div className="auth-container-wrapper">
       {/* ArchFlow Logo top left */}
-      <div className="auth-logo-fixed" onClick={() => onGoBack && onGoBack()} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'var(--cursor-hand)' }}>
+      <div className="auth-logo-fixed" onClick={() => onGoBack && onGoBack()} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
         <Logo size={28} showBackground={true} />
         <span className="auth-logo-brand">ArchFlow</span>
       </div>
@@ -232,7 +231,24 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
           zIndex: 10, 
         }}
       >
-        <ThemeToggle colorMode={colorMode} onToggle={onToggleTheme} />
+        <div className="mode-toggle">
+          <button
+            type="button"
+            className={`mode-btn ${colorMode === 'dark' ? 'active' : ''}`}
+            onClick={() => colorMode !== 'dark' && onToggleTheme()}
+            title="Dark mode"
+          >
+            Dark
+          </button>
+          <button
+            type="button"
+            className={`mode-btn ${colorMode === 'light' ? 'active' : ''}`}
+            onClick={() => colorMode !== 'light' && onToggleTheme()}
+            title="Light mode"
+          >
+            Light
+          </button>
+        </div>
       </div>
 
       <div className="auth-card">
@@ -302,7 +318,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
                   color: mode === 'login' ? 'var(--accent, #2f81f7)' : 'var(--text-sec, #8b949e)',
                   borderBottom: mode === 'login' ? '2px solid var(--accent, #2f81f7)' : '2px solid transparent',
                   fontWeight: mode === 'login' ? '600' : '500',
-                  cursor: 'var(--cursor-hand)',
+                  cursor: 'pointer',
                   fontFamily: 'var(--sans)',
                   fontSize: '14px',
                   transition: 'all 0.15s ease'
@@ -321,7 +337,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
                   color: mode === 'register' ? 'var(--accent, #2f81f7)' : 'var(--text-sec, #8b949e)',
                   borderBottom: mode === 'register' ? '2px solid var(--accent, #2f81f7)' : '2px solid transparent',
                   fontWeight: mode === 'register' ? '600' : '500',
-                  cursor: 'var(--cursor-hand)',
+                  cursor: 'pointer',
                   fontFamily: 'var(--sans)',
                   fontSize: '14px',
                   transition: 'all 0.15s ease'
@@ -335,7 +351,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
 
           {/* Dynamic welcome header */}
           <div style={{ marginBottom: '20px', textAlign: 'center' }}>
-            <h2 style={{ fontSize: '18px', fontWeight: '700', color: 'var(--auth-title)', margin: '0 0 6px 0' }}>
+            <h2 style={{ fontSize: '18px', fontWeight: '700', color: 'var(--text-main, #c9d1d9)', margin: '0 0 6px 0' }}>
               {{ guest: 'Continue as Guest', login: 'Welcome Back', register: 'Get Started Free',
                  forgot: { email: 'Forgot your password?', code: 'Check your email',
                            password: 'Choose a new password', done: 'Password changed' }[step] }[mode]}
