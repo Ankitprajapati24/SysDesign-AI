@@ -1,6 +1,5 @@
-import { DEVELOPER } from '../data/developer';
-
 // Brand icons (simple single-path SVGs) for the developer's social links.
+// Used by the landing page footer and the pitch deck; links come from src/data/developer.js.
 export const SOCIALS = [
   ['linkedin', 'LinkedIn', <path key="l" d="M4 9h4v11H4zM6 3a2 2 0 110 4 2 2 0 010-4zM10 9h4v1.6c.6-1 1.9-1.9 3.6-1.9 3.4 0 4.4 2 4.4 5.5V20h-4v-5c0-1.4-.3-2.6-1.8-2.6-1.6 0-2.2 1.2-2.2 2.7V20h-4z" />],
   ['github', 'GitHub', <path key="g" d="M12 2a10 10 0 00-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.7 1a9.4 9.4 0 015 0c1.9-1.3 2.7-1 2.7-1 .5 1.4.2 2.4.1 2.7.7.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0012 2z" />],
@@ -10,24 +9,3 @@ export const SOCIALS = [
   ['youtube', 'YouTube', <path key="y" d="M23 7.2a3 3 0 00-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 001 7.2 31 31 0 00.5 12a31 31 0 00.5 4.8 3 3 0 002.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 002.1-2.1 31 31 0 00.5-4.8 31 31 0 00-.5-4.8zM9.7 15V9l5.8 3z" />],
 ];
 
-
-// The developer's links that are filled in (src/data/developer.js); empty ones are skipped.
-export default function SocialLinks({ className = 'social-links', showEmail = true }) {
-  const d = DEVELOPER;
-  const items = SOCIALS.filter(([k]) => d.links[k]);
-  if (!items.length && !(showEmail && d.email)) return null;
-  return (
-    <div className={className}>
-      {showEmail && d.email && (
-        <a href={`mailto:${d.email}`} aria-label={`Email ${d.name}`} title={d.email}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v14H2zm2 2v.5l8 5 8-5V7zm16 2.8-8 5-8-5V17h16z" /></svg>
-        </a>
-      )}
-      {items.map(([k, label, path]) => (
-        <a key={k} href={d.links[k]} target="_blank" rel="noopener noreferrer me" aria-label={`${d.name} on ${label}`} title={label}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">{path}</svg>
-        </a>
-      ))}
-    </div>
-  );
-}

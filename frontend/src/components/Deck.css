@@ -10,8 +10,8 @@
   --dk-line: #5cc8ff;
   --dk-ink: #e8eef7;
   --dk-muted: #9fb0c8;
-  --dk-accent: #ff5b24;
-  --dk-accent-soft: rgba(255, 91, 36, 0.14);
+  --dk-accent: #e0401a;
+  --dk-accent-soft: rgba(224, 64, 26, 0.14);
   --dk-good: #3ddc97;
   --dk-bad: #ff6b6b;
   --dk-card: rgba(14, 27, 49, 0.78);
@@ -117,7 +117,7 @@
 .dk-step { position: relative; border: 1px solid var(--dk-border); background: var(--dk-card); border-radius: 18px; padding: 26px 22px 22px; }
 .dk-step:not(:last-child)::after { content: "→"; position: absolute; right: -16px; top: 50%; color: var(--dk-accent); font-size: 20px; transform: translateY(-50%); }
 .dk-step-icon svg { width: 54px; height: 54px; fill: none; stroke: var(--dk-line); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.dk-step-n { position: absolute; top: 18px; right: 20px; font: 800 34px/1 ui-monospace, Consolas, monospace; color: rgba(255, 91, 36, 0.35); }
+.dk-step-n { position: absolute; top: 18px; right: 20px; font: 800 34px/1 ui-monospace, Consolas, monospace; color: rgba(224, 64, 26, 0.35); }
 .dk-step h3 { margin: 14px 0 6px; font-size: 19px; }
 .dk-step p { margin: 0; color: var(--dk-muted); font-size: 14.5px; line-height: 1.5; }
 

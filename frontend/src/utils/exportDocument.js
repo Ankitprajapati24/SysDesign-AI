@@ -72,7 +72,7 @@ function bodyHtml(outline, svgs) {
 const HTML_CSS = `
   *{box-sizing:border-box} body{margin:0;background:#f6f6f3;color:#1f2328;font:15px/1.6 -apple-system,"Segoe UI",Roboto,Arial,sans-serif}
   .doc{max-width:900px;margin:24px auto;background:#fff;border:1px solid #e5e5e0;border-radius:10px;padding:0 0 32px}
-  .pdf-cover{padding:40px 48px 24px;border-bottom:3px solid #ff5b24;margin-bottom:24px}
+  .pdf-cover{padding:40px 48px 24px;border-bottom:3px solid #cc2900;margin-bottom:24px}
   .pdf-brand{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6e7781}
   .pdf-title{font-size:30px;font-weight:800;margin:6px 0}
   .pdf-meta{color:#57606a;font-size:13px}
