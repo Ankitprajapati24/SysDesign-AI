@@ -32,11 +32,13 @@ class FeedbackCreate(BaseModel):
     message: str = Field(default="", max_length=5000)
     contact_email: Optional[EmailStr] = None
     context: FeedbackContext = FeedbackContext()
+    # Set by the server (never trusted from the client) when a voice note is attached.
+    has_voice: bool = Field(default=False, exclude=True)
 
     @model_validator(mode="after")
     def check(self):
         self.message = self.message.strip()
-        if self.source == "user" and len(self.message) < 3:
+        if self.source == "user" and len(self.message) < 3 and not self.has_voice:
             raise ValueError("Please describe the problem or idea in a few words")
         if self.source == "auto":
             self.kind = "error"

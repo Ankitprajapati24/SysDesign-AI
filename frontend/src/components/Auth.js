@@ -358,7 +358,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
             </h2>
             <p style={{ fontSize: '13px', color: 'var(--text-sec, #8b949e)', margin: 0 }}>
               {{
-                guest: 'Enter your name to start using ArchFlow instantly. No password required.',
+                guest: 'Enter your name to look around ArchFlow. To generate designs, you will need a free account.',
                 login: 'Sign in to access your saved architecture designs',
                 register: 'Register in seconds to start building software specs',
                 forgot: {

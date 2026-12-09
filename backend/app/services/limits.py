@@ -1,4 +1,6 @@
-"""Per-account limits: daily AI calls and number of projects."""
+"""Per-account limits: daily AI calls and number of projects.
+
+Guests may look around the app, but every AI call and new project needs an account."""
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -18,16 +20,26 @@ AI_KINDS = ("generate", "edit")  # usage_events also holds non-AI rows (e.g. res
 def ai_limit(user: User) -> Optional[int]:
     if user.role == "admin":
         return None
-    return settings.DAILY_AI_LIMIT_GUEST if user.role == "guest" else settings.DAILY_AI_LIMIT_USER
+    return 0 if user.role == "guest" else settings.DAILY_AI_LIMIT_USER
 
 
 def chat_limit(user: User) -> Optional[int]:
     if user.role == "admin":
         return None
-    return settings.DAILY_CHAT_LIMIT_GUEST if user.role == "guest" else settings.DAILY_CHAT_LIMIT_USER
+    return 0 if user.role == "guest" else settings.DAILY_CHAT_LIMIT_USER
+
+
+GUEST_BLOCKED = "Create a free account to generate designs. Guests can look around, but can't use the AI or create projects."
+
+
+def require_account(user: User) -> None:
+    """Guests are refused before any AI call or new project (403, with the sign-up hint)."""
+    if user.role == "guest":
+        raise HTTPException(status_code=403, detail=GUEST_BLOCKED)
 
 
 def check_chat(db: Session, user: User) -> None:
+    require_account(user)
     limit = chat_limit(user)
     if limit is None:
         return
@@ -36,14 +48,14 @@ def check_chat(db: Session, user: User) -> None:
         UsageEvent.user_id == user.id, UsageEvent.kind == "chat", UsageEvent.created_at >= since).scalar()
     if used >= limit:
         raise HTTPException(status_code=429, detail=f"You have used all {limit} chat messages for today. "
-                                                    f"The limit resets 24 hours after each message.{_guest_hint(user)}")
+                                                    "The limit resets 24 hours after each message.")
 
 
 def project_limit(db: Session, user: User) -> Optional[int]:
     if user.role == "admin":
         return None
     if user.role == "guest":
-        return settings.MAX_PROJECTS_GUEST
+        return 0
     if not email_verification.is_verified(db, user):
         return settings.MAX_PROJECTS_UNVERIFIED
     return settings.MAX_PROJECTS_USER
@@ -72,11 +84,8 @@ def usage(db: Session, user: User) -> dict:
     }
 
 
-def _guest_hint(user: User) -> str:
-    return " Sign up for a free account to get more." if user.role == "guest" else ""
-
-
 def check_ai(db: Session, user: User) -> None:
+    require_account(user)
     limit = ai_limit(user)
     if limit is None:
         return
@@ -84,7 +93,7 @@ def check_ai(db: Session, user: User) -> None:
         raise HTTPException(
             status_code=429,
             detail=f"You have used all {limit} AI designs and edits for today. "
-                   f"The limit resets 24 hours after each use.{_guest_hint(user)}",
+                   "The limit resets 24 hours after each use.",
         )
 
 
@@ -94,14 +103,16 @@ def record_ai(db: Session, user: User, kind: str) -> None:
 
 
 def check_new_project(db: Session, user: User) -> None:
+    require_account(user)
     limit = project_limit(db, user)
     if limit is None:
         return
     if db.query(Project).filter(Project.user_id == user.id).count() >= limit:
         unverified = user.role == "user" and limit == settings.MAX_PROJECTS_UNVERIFIED \
+            and settings.MAX_PROJECTS_UNVERIFIED < settings.MAX_PROJECTS_USER \
             and not email_verification.is_verified(db, user)
         if unverified:
             raise HTTPException(status_code=403, detail="You have reached the project limit for unverified "
                                 "accounts. Verify your email to create more projects.")
         raise HTTPException(status_code=403, detail=f"You have reached the limit of {limit} projects. "
-                            f"Delete a project you no longer need to create a new one.{_guest_hint(user)}")
+                            "Delete a project you no longer need to create a new one.")

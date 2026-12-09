@@ -1,6 +1,8 @@
+import json
 from typing import Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from backend.app.core import rate_limit
@@ -21,15 +23,58 @@ def submit(
     request: Request, body: FeedbackCreate, background: BackgroundTasks,
     db: Session = Depends(get_db), user: Optional[User] = Depends(get_optional_user),
 ):
+    if body.source == "user" and len(body.message) < 3:  # has_voice only counts with a real file
+        raise HTTPException(status_code=422, detail="Please describe the problem or idea in a few words")
+    return _save(request, body, background, db, user)
+
+
+def _save(request, body, background, db, user, files=()):
     ip = rate_limit.client_ip(request)
     if body.source == "user":
         rate_limit.enforce(f"feedback:user:{ip}", 10, 3600, "You've sent a lot of reports. Please try again later.")
     else:
         rate_limit.enforce(f"feedback:auto:{ip}", 30, 3600, "Too many automatic reports.")
     report = fb.create_report(db, body, user, ip, request.headers.get("user-agent", ""))
+    for kind, mime, data, duration in files:
+        fb.add_attachment(db, report, kind, mime, data, duration)
     if report.occurrences == 1:
         background.add_task(fb.lookup_location, report.id, report.ip)
     return {"id": report.id, "message": "Thanks! Your report was sent to the ArcFlow team."}
+
+
+async def _read_limited(upload: UploadFile, limit: int) -> bytes:
+    data = await upload.read(limit + 1)  # never read more than the limit allows
+    return data
+
+
+@router.post("/with-files", status_code=201)
+async def submit_with_files(
+    request: Request, background: BackgroundTasks,
+    payload: str = Form(..., max_length=20000),
+    voice: Optional[UploadFile] = File(None),
+    voice_seconds: Optional[int] = Form(None),
+    screenshot: Optional[UploadFile] = File(None),
+    db: Session = Depends(get_db), user: Optional[User] = Depends(get_optional_user),
+):
+    """A user report with an optional voice note and/or screenshot (multipart form)."""
+    files = []
+    if voice is not None:
+        data = await _read_limited(voice, fb.MAX_VOICE_BYTES)
+        files.append(("voice", fb.check_attachment("voice", data), data, voice_seconds))
+    if screenshot is not None:
+        data = await _read_limited(screenshot, fb.MAX_IMAGE_BYTES)
+        files.append(("image", fb.check_attachment("image", data), data, None))
+    try:
+        raw = json.loads(payload)
+        if not isinstance(raw, dict):
+            raise ValueError
+        raw["source"] = "user"
+        raw["has_voice"] = any(f[0] == "voice" for f in files)
+        body = FeedbackCreate.model_validate(raw)
+    except (ValueError, ValidationError) as e:
+        msg = e.errors()[0]["msg"].replace("Value error, ", "") if isinstance(e, ValidationError) else "Invalid report"
+        raise HTTPException(status_code=422, detail=msg)
+    return _save(request, body, background, db, user, files)
 
 
 # ---- the signed-in user's own reports --------------------------------------
@@ -72,6 +117,17 @@ def admin_list(
 @router.get("/admin/reports/{report_id}")
 def admin_detail(report_id: int, db: Session = Depends(get_db), admin: User = Depends(get_current_admin)):
     return fb.admin_detail(db, report_id)
+
+
+@router.get("/admin/attachments/{attachment_id}")
+def admin_attachment(attachment_id: int, db: Session = Depends(get_db), admin: User = Depends(get_current_admin)):
+    """The voice note or screenshot itself, for the admin inbox to play or show."""
+    a = fb.get_attachment(db, attachment_id)
+    return Response(content=a.data, media_type=a.mime, headers={
+        "Content-Disposition": f'inline; filename="report-{a.report_id}-{a.kind}"',
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    })
 
 
 @router.patch("/admin/reports/{report_id}")

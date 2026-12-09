@@ -23,6 +23,34 @@ async function call(path, method = 'GET', body) {
   return data;
 }
 
+// A voice note or screenshot: fetched with the admin's login, then shown from a
+// temporary blob: URL (freed when the report is closed).
+function Attachment({ a }) {
+  const [url, setUrl] = useState('');
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let objectUrl = '';
+    let alive = true;
+    apiFetch(`${API_BASE}/api/feedback/admin/attachments/${a.id}`)
+      .then((res) => (res.ok ? res.blob() : Promise.reject(new Error())))
+      .then((blob) => { objectUrl = URL.createObjectURL(blob); if (alive) setUrl(objectUrl); })
+      .catch(() => alive && setFailed(true));
+    return () => { alive = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [a.id]);
+  const label = a.kind === 'voice'
+    ? `🎙 Voice note${a.duration_sec ? ` · ${Math.floor(a.duration_sec / 60)}:${String(a.duration_sec % 60).padStart(2, '0')}` : ''}`
+    : '📎 Screenshot';
+  return (
+    <div className="fb-attachment">
+      <div className="fb-attachment-label">{label} <span>({Math.ceil(a.size / 1024)} KB)</span></div>
+      {failed ? <span className="settings-help">Could not load the file.</span>
+        : !url ? <span className="settings-help">Loading…</span>
+        : a.kind === 'voice' ? <audio controls src={url} preload="metadata" />
+        : <a href={url} target="_blank" rel="noopener noreferrer" title="Open full size"><img src={url} alt={`Screenshot sent with report`} /></a>}
+    </div>
+  );
+}
+
 function when(d) {
   return d ? new Date(typeof d === 'string' && !/[zZ]|[+-]\d\d:\d\d$/.test(d) ? `${d}Z` : d).toLocaleString() : '—';
 }
@@ -100,7 +128,7 @@ export default function AdminFeedback({ onToast }) {
                 {r.rating && <span>{r.rating === 'up' ? '👍' : '👎'}</span>}
                 <span className="fb-row-id">#{r.id}</span>
               </div>
-              <div className="fb-row-summary">{r.summary || '(no message)'}</div>
+              <div className="fb-row-summary">{r.has_voice && '🎙 '}{r.has_image && '📎 '}{r.summary || '(no message)'}</div>
               <div className="fb-row-meta">
                 {r.user_email || 'anonymous'} · {r.page || '—'}{r.country ? ` · ${r.country}` : ''} · {when(r.last_seen_at)}
               </div>
@@ -185,6 +213,9 @@ function ReportDetail({ id, onChanged, onToast }) {
       </div>
 
       {r.message && <p className="report-message">{r.message}</p>}
+      {r.attachments?.length > 0 && (
+        <div className="fb-attachments">{r.attachments.map((a) => <Attachment key={a.id} a={a} />)}</div>
+      )}
       {r.error_message && <div className="fb-error-box"><strong>Error:</strong> {r.error_message}</div>}
 
       <table className="fb-facts"><tbody>

@@ -168,12 +168,28 @@ def _fake_llm(monkeypatch):
     monkeypatch.setattr(design_pipeline, "PROVIDERS", (("Fake", lambda prompt: payload),))
 
 
-def test_daily_ai_limit_and_project_limit_for_guest(monkeypatch):
+def test_guest_can_look_around_but_not_use_ai(monkeypatch):
     _fake_llm(monkeypatch)
-    monkeypatch.setattr(settings, "DAILY_AI_LIMIT_GUEST", 2)
-    monkeypatch.setattr(settings, "MAX_PROJECTS_GUEST", 1)
-    guest = client.post("/api/auth/guest?name=Limits").json()
+    guest = client.post("/api/auth/guest?name=Visitor").json()
     h = _auth(guest)
+
+    usage = client.get("/api/auth/usage", headers=h).json()
+    assert usage["ai_limit"] == 0 and usage["project_limit"] == 0
+    assert client.get("/api/projects/", headers=h).status_code == 200  # can look around
+
+    for path, body in (("/api/generate", {"description": "A food delivery app for a small town"}),
+                       ("/api/projects/", {"title": "manual"}),
+                       ("/api/chat", {"message": "What is an SRS?"})):
+        r = client.post(path, json=body, headers=h)
+        assert r.status_code == 403 and "Create a free account" in r.json()["detail"], (path, r.text)
+
+
+def test_daily_ai_limit_and_project_limit_for_user(monkeypatch):
+    _fake_llm(monkeypatch)
+    monkeypatch.setattr(settings, "DAILY_AI_LIMIT_USER", 2)
+    monkeypatch.setattr(settings, "MAX_PROJECTS_UNVERIFIED", 1)
+    _, tokens = _signup()
+    h = _auth(tokens)
 
     usage = client.get("/api/auth/usage", headers=h).json()
     assert usage["ai_used"] == 0 and usage["ai_limit"] == 2 and usage["project_limit"] == 1
@@ -184,15 +200,13 @@ def test_daily_ai_limit_and_project_limit_for_guest(monkeypatch):
 
     # project limit reached: a second generate is refused before calling the AI
     r = client.post("/api/generate", json={"description": "Another app for testing limits"}, headers=h)
-    assert r.status_code == 403 and "limit of 1 projects" in r.json()["detail"]
-    r = client.post("/api/projects/", json={"title": "manual"}, headers=h)
-    assert r.status_code == 403
+    assert r.status_code == 403 and "project limit" in r.json()["detail"]
 
     # edits use the AI allowance
     r = client.post(f"/api/projects/{pid}/edit", json={"instruction": "add a wallet"}, headers=h)
     assert r.status_code == 200, r.text
     r = client.post(f"/api/projects/{pid}/edit", json={"instruction": "add a coupon"}, headers=h)
-    assert r.status_code == 429 and "Sign up" in r.json()["detail"]
+    assert r.status_code == 429 and "resets 24 hours" in r.json()["detail"]
 
     usage = client.get("/api/auth/usage", headers=h).json()
     assert usage["ai_used"] == 2 and usage["projects"] == 1 and usage["ai_resets_at"]
@@ -227,7 +241,10 @@ def test_signup_needs_no_code_and_starts_unverified():
     assert usage["email_verified"] is False and usage["project_limit"] == settings.MAX_PROJECTS_UNVERIFIED
 
 
-def test_unverified_user_project_limit_mentions_verification():
+def test_unverified_user_project_limit_mentions_verification(monkeypatch):
+    # Only when verifying actually unlocks more projects
+    monkeypatch.setattr(settings, "MAX_PROJECTS_UNVERIFIED", 2)
+    monkeypatch.setattr(settings, "MAX_PROJECTS_USER", 3)
     _, tokens = _signup()
     h = _auth(tokens)
     for i in range(settings.MAX_PROJECTS_UNVERIFIED):

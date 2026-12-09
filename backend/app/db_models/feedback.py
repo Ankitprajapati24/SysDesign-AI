@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, LargeBinary, String, Text
 from backend.app.core.database import Base
 
 
@@ -62,4 +62,20 @@ class FeedbackMessage(Base):
     report_id = Column(Integer, ForeignKey("feedback_reports.id", ondelete="CASCADE"), nullable=False, index=True)
     author = Column(String(10), nullable=False)  # admin | user
     body = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class FeedbackAttachment(Base):
+    """A voice note or screenshot sent with a user's report. Small files only
+    (limits in feedback_service), stored in the database so they go wherever the
+    report goes and are deleted with it. Only admins can open them."""
+    __tablename__ = "feedback_attachments"
+
+    id = Column(Integer, primary_key=True)
+    report_id = Column(Integer, ForeignKey("feedback_reports.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind = Column(String(10), nullable=False)       # voice | image
+    mime = Column(String(40), nullable=False)       # checked against the file's first bytes
+    size = Column(Integer, nullable=False)
+    duration_sec = Column(Integer, nullable=True)   # voice notes: length reported by the browser
+    data = Column(LargeBinary, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)

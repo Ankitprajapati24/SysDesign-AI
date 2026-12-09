@@ -20,5 +20,5 @@ export const DEVELOPER = {
 export const PRICING = {
   headline: 'Free while in beta',
   detail: 'Every feature in this deck is free during the beta, with fair daily limits.',
-  points: ['15 AI designs and edits per day', '80 chat messages per day', 'Word, PDF and HTML export', 'Read-only share links for your designs'],
+  points: ['Up to 3 projects', '15 AI designs and edits per day', '80 chat messages per day', 'Word, PDF and HTML export', 'Read-only share links for your designs'],
 };

@@ -174,3 +174,73 @@ def test_submit_is_rate_limited():
     for _ in range(10):
         assert _submit(kind="idea", message="spam spam spam").status_code == 201
     assert _submit(kind="idea", message="spam spam spam").status_code == 429
+
+
+# ---- voice notes and screenshots ---------------------------------------------
+
+WEBM = b"\x1a\x45\xdf\xa3" + b"\x00" * 200          # starts like a real WebM recording
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 200
+
+
+def _with_files(payload, headers=None, **files):
+    import json
+    data = {"payload": json.dumps(payload)}
+    if "voice_seconds" in files:
+        data["voice_seconds"] = str(files.pop("voice_seconds"))
+    multipart = {name: (f"{name}.bin", content, "application/octet-stream") for name, content in files.items()}
+    return client.post("/api/feedback/with-files", data=data, files=multipart, headers=headers or {})
+
+
+def test_voice_note_can_replace_the_written_message():
+    _, admin = _user("admin")
+    r = _with_files({"kind": "idea", "message": ""}, voice=WEBM, voice_seconds=42)
+    assert r.status_code == 201, r.text
+    rid = r.json()["id"]
+
+    d = client.get(f"/api/feedback/admin/reports/{rid}", headers=admin).json()
+    assert [(a["kind"], a["mime"], a["duration_sec"]) for a in d["attachments"]] == [("voice", "audio/webm", 42)]
+    listed = client.get("/api/feedback/admin/reports?q=", headers=admin).json()["items"]
+    row = next(i for i in listed if i["id"] == rid)
+    assert row["has_voice"] is True and row["summary"] == "(voice note)"
+
+    f = client.get(f"/api/feedback/admin/attachments/{d['attachments'][0]['id']}", headers=admin)
+    assert f.status_code == 200 and f.content == WEBM and f.headers["content-type"] == "audio/webm"
+    assert f.headers["x-content-type-options"] == "nosniff"
+
+
+def test_screenshot_with_message():
+    _, admin = _user("admin")
+    r = _with_files({"kind": "bug", "message": "The export button does nothing"}, screenshot=PNG)
+    assert r.status_code == 201, r.text
+    d = client.get(f"/api/feedback/admin/reports/{r.json()['id']}", headers=admin).json()
+    assert [(a["kind"], a["mime"]) for a in d["attachments"]] == [("image", "image/png")]
+
+
+def test_files_are_checked_by_content_not_name():
+    # an HTML file pretending to be a screenshot, and a PNG sent as the voice note
+    r = _with_files({"kind": "bug", "message": "hello there"}, screenshot=b"<html><script>alert(1)</script>")
+    assert r.status_code == 400
+    r = _with_files({"kind": "bug", "message": "hello there"}, voice=PNG)
+    assert r.status_code == 400
+
+
+def test_size_limits_and_empty_reports(monkeypatch):
+    from backend.app.services import feedback_service
+    monkeypatch.setattr(feedback_service, "MAX_VOICE_BYTES", 100)
+    r = _with_files({"kind": "idea", "message": ""}, voice=WEBM)
+    assert r.status_code == 413 and "3 minutes" in r.json()["detail"]
+    # no voice and no message: refused
+    r = _with_files({"kind": "idea", "message": ""}, screenshot=PNG)
+    assert r.status_code == 422
+    # the JSON route can't skip the message by claiming a voice note
+    r = client.post("/api/feedback", json={"kind": "idea", "message": "", "has_voice": True, "context": {}})
+    assert r.status_code == 422
+
+
+def test_only_admins_open_attachments():
+    _, admin = _user("admin")
+    _, user = _user()
+    rid = _with_files({"kind": "idea", "message": ""}, voice=WEBM).json()["id"]
+    aid = client.get(f"/api/feedback/admin/reports/{rid}", headers=admin).json()["attachments"][0]["id"]
+    assert client.get(f"/api/feedback/admin/attachments/{aid}", headers=user).status_code == 403
+    assert client.get(f"/api/feedback/admin/attachments/{aid}").status_code in (401, 403)

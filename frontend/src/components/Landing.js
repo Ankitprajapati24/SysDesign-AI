@@ -122,8 +122,8 @@ const FAQ = {
     ['Which AI is used?', 'Your description is sent to Google Gemini (with Groq as a backup) to generate the design. Do not include passwords or personal data in descriptions.'],
   ],
   'Account & limits': [
-    ['Is it free?', 'Yes, during the beta: 15 AI designs or edits and 80 chat messages per day, Word/PDF/HTML export and share links.'],
-    ['Do I need an account?', 'You can try it as a guest. A free account keeps your projects, raises the limits and lets you reset your password.'],
+    ['Is it free?', 'Yes, during the beta: up to 3 projects, 15 AI designs or edits and 80 chat messages per day, Word/PDF/HTML export and share links.'],
+    ['Do I need an account?', 'To generate designs, yes: a free account takes under a minute. You can look around the app as a guest first.'],
   ],
 };
 
