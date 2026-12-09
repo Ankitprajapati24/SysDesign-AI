@@ -27,13 +27,14 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:5173"
     # Per-account limits (admins are unlimited). AI = generate + edit calls,
     # counted over a rolling 24 hours and stored in the database.
-    DAILY_AI_LIMIT_GUEST: int = 3
+    # Guests can look around the app but cannot use the AI or create projects:
+    # they must create a free account first.
     DAILY_AI_LIMIT_USER: int = 15
     # Chat questions are cheap (no redesign), so they have their own, larger limit.
-    DAILY_CHAT_LIMIT_GUEST: int = 15
     DAILY_CHAT_LIMIT_USER: int = 80
-    MAX_PROJECTS_GUEST: int = 2
-    MAX_PROJECTS_USER: int = 20
+    MAX_PROJECTS_USER: int = 3
+    # Unverified accounts get this many until they verify their email. When it is not
+    # lower than MAX_PROJECTS_USER, verifying gives no extra projects.
     MAX_PROJECTS_UNVERIFIED: int = 3
     MAX_WORKSPACES: int = 10
     # Approximate location (country/city) of feedback reports from the IP,

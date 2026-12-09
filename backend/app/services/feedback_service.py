@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
 from backend.app.core.database import SessionLocal
-from backend.app.db_models.feedback import FeedbackMessage, FeedbackReport
+from backend.app.db_models.feedback import FeedbackAttachment, FeedbackMessage, FeedbackReport
 from backend.app.db_models.user import User
 from backend.app.schemas.feedback import FeedbackCreate
 
@@ -223,14 +223,94 @@ def admin_list(db: Session, status: Optional[str], kind: Optional[str], source: 
         .offset((page - 1) * page_size).limit(page_size).all()
     emails = dict(db.query(User.id, User.email).filter(User.id.in_({r.user_id for r in rows if r.user_id})).all()) \
         if rows else {}
+    with_files = dict(db.query(FeedbackAttachment.report_id, func.count(FeedbackAttachment.id))
+                      .filter(FeedbackAttachment.report_id.in_([r.id for r in rows]))
+                      .group_by(FeedbackAttachment.report_id).all()) if rows else {}
+    kinds = {}
+    if with_files:
+        for rid, k in db.query(FeedbackAttachment.report_id, FeedbackAttachment.kind) \
+                .filter(FeedbackAttachment.report_id.in_(list(with_files))).all():
+            kinds.setdefault(rid, set()).add(k)
     items = [{
         "id": r.id, "source": r.source, "kind": r.kind, "status": r.status,
-        "summary": (r.message or r.error_message or "")[:160],
+        "summary": (r.message or r.error_message or ("(voice note)" if "voice" in kinds.get(r.id, ()) else ""))[:160],
+        "has_voice": "voice" in kinds.get(r.id, ()), "has_image": "image" in kinds.get(r.id, ()),
         "page": r.page, "user_email": emails.get(r.user_id) or r.contact_email,
         "country": r.country, "occurrences": r.occurrences, "rating": r.rating,
         "created_at": r.created_at, "last_seen_at": r.last_seen_at,
     } for r in rows]
     return {"items": items, "total": total, "counts": counts}
+
+
+# ---- attachments: voice notes and screenshots --------------------------------
+
+MAX_VOICE_BYTES = 3 * 1024 * 1024   # about 3 minutes of browser-recorded Opus/AAC
+MAX_IMAGE_BYTES = 4 * 1024 * 1024
+MAX_VOICE_SECONDS = 300
+
+
+def _sniff(data: bytes) -> Optional[str]:
+    """The real file type from its first bytes ("magic numbers"), whatever the
+    browser claims. Anything else is refused."""
+    head = data[:16]
+    if head.startswith(b"\x1a\x45\xdf\xa3"):
+        return "audio/webm"
+    if head.startswith(b"OggS"):
+        return "audio/ogg"
+    if head[4:8] == b"ftyp":
+        return "audio/mp4"                       # Safari records AAC in MP4
+    if head.startswith(b"ID3") or head[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
+        return "audio/mpeg"
+    if head.startswith(b"RIFF") and head[8:12] == b"WAVE":
+        return "audio/wav"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if head.startswith(b"RIFF") and head[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def check_attachment(kind: str, data: bytes) -> str:
+    """Validate one upload; returns its real MIME type or raises 400/413."""
+    limit = MAX_VOICE_BYTES if kind == "voice" else MAX_IMAGE_BYTES
+    if not data:
+        raise HTTPException(status_code=400, detail="The attached file is empty.")
+    if len(data) > limit:
+        raise HTTPException(status_code=413, detail=(
+            "The voice note is too long. Please keep it under 3 minutes." if kind == "voice"
+            else "The screenshot is too large. Please attach an image under 4 MB."))
+    mime = _sniff(data)
+    if not mime or not mime.startswith("audio/" if kind == "voice" else "image/"):
+        raise HTTPException(status_code=400, detail=(
+            "That recording format isn't supported." if kind == "voice"
+            else "Please attach a PNG, JPEG or WebP image."))
+    return mime
+
+
+def add_attachment(db: Session, report: FeedbackReport, kind: str, mime: str, data: bytes,
+                   duration_sec: Optional[int] = None) -> None:
+    if duration_sec is not None:
+        duration_sec = max(0, min(int(duration_sec), MAX_VOICE_SECONDS))
+    db.add(FeedbackAttachment(report_id=report.id, kind=kind, mime=mime, size=len(data),
+                              duration_sec=duration_sec, data=data))
+    db.commit()
+
+
+def _attachments_meta(db: Session, report_id: int) -> list:
+    rows = db.query(FeedbackAttachment.id, FeedbackAttachment.kind, FeedbackAttachment.mime,
+                    FeedbackAttachment.size, FeedbackAttachment.duration_sec) \
+        .filter(FeedbackAttachment.report_id == report_id).order_by(FeedbackAttachment.id).all()
+    return [{"id": a.id, "kind": a.kind, "mime": a.mime, "size": a.size, "duration_sec": a.duration_sec}
+            for a in rows]
+
+
+def get_attachment(db: Session, attachment_id: int) -> FeedbackAttachment:
+    a = db.get(FeedbackAttachment, attachment_id)
+    if not a:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    return a
 
 
 def admin_detail(db: Session, report_id: int) -> dict:
@@ -253,6 +333,7 @@ def admin_detail(db: Session, report_id: int) -> dict:
         "admin_note": r.admin_note, "resolved_at": r.resolved_at,
         "rating": r.rating, "rating_comment": r.rating_comment, "rated_at": r.rated_at,
         "messages": [{"author": m.author, "body": m.body, "created_at": m.created_at} for m in _messages(db, r.id)],
+        "attachments": _attachments_meta(db, r.id),
     }
 
 

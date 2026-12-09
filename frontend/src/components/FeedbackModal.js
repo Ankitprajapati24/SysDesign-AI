@@ -1,5 +1,9 @@
-import { useMemo, useState } from 'react';
-import { collectContext, getLastError, sendReport } from '../utils/telemetry';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { collectContext, getLastError, sendReport, sendReportWithFiles } from '../utils/telemetry';
+import VoiceRecorder, { canRecord } from './VoiceRecorder';
+
+const MAX_IMAGE = 4 * 1024 * 1024;
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 const KINDS = [
   { id: 'bug', label: '🐞 Bug', placeholder: 'What went wrong? What did you expect to happen?' },
@@ -19,6 +23,27 @@ export default function FeedbackModal({ user, initialKind = 'bug', withError = f
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
+  const [voice, setVoice] = useState(null);       // { blob, seconds, url }
+  const [shot, setShot] = useState(null);         // { file, url }
+  const voiceOk = canRecord();
+
+  const attachImage = useCallback((file) => {
+    if (!file) return;
+    if (!IMAGE_TYPES.includes(file.type)) { setError('Please attach a PNG, JPEG or WebP image.'); return; }
+    if (file.size > MAX_IMAGE) { setError('The screenshot is too large. Please attach an image under 4 MB.'); return; }
+    setError('');
+    setShot({ file, url: URL.createObjectURL(file) }); // the old preview URL is freed by the effect below
+  }, []);
+  // Paste a screenshot straight from the clipboard (Ctrl+V / Cmd+V) while the form is open.
+  useEffect(() => {
+    const onPaste = (e) => {
+      const item = [...(e.clipboardData?.items || [])].find((i) => i.kind === 'file' && i.type.startsWith('image/'));
+      if (item) { e.preventDefault(); attachImage(item.getAsFile()); }
+    };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  }, [attachImage]);
+  useEffect(() => () => { if (shot) URL.revokeObjectURL(shot.url); }, [shot]);
 
   const lastError = withError ? getLastError() : null;
   // Snapshot when the form opens, so the details show what happened before it.
@@ -31,21 +56,26 @@ export default function FeedbackModal({ user, initialKind = 'bug', withError = f
 
   const submit = async (e) => {
     e.preventDefault();
-    if (message.trim().length < 3) {
-      setError('Please describe it in a few words');
+    if (message.trim().length < 3 && !voice) {
+      setError(voiceOk ? 'Record a voice note or describe it in a few words' : 'Please describe it in a few words');
       return;
     }
     setSending(true);
     setError('');
     try {
       const minimal = { page: context.page, app_version: context.app_version };
-      await sendReport({
+      const body = {
         source: 'user',
         kind,
         message: message.trim(),
         contact_email: !signedIn && email.trim() ? email.trim() : undefined,
         context: includeDetails ? context : minimal,
-      });
+      };
+      if (voice || shot) {
+        await sendReportWithFiles(body, { voice: voice?.blob, voiceSeconds: voice?.seconds, screenshot: shot?.file });
+      } else {
+        await sendReport(body);
+      }
       setDone(true);
       if (onSent) onSent();
     } catch (err) {
@@ -92,10 +122,37 @@ export default function FeedbackModal({ user, initialKind = 'bug', withError = f
               </div>
             )}
 
-            <label className="auth-input-label" htmlFor="fb-message">Message</label>
-            <textarea id="fb-message" className="fb-textarea" rows={5} maxLength={5000} autoFocus
+            {voiceOk && (
+              <div className="fb-voice">
+                <div className="fb-voice-head">
+                  <b>🎙 Explain it in your voice</b>
+                  <span>Any language. Talking is usually the quickest way to show us what happened.</span>
+                </div>
+                <VoiceRecorder value={voice} onChange={(v) => { setVoice(v); setError(''); }} disabled={sending} />
+              </div>
+            )}
+
+            <label className="auth-input-label" htmlFor="fb-message">
+              Message{voiceOk && <span className="fb-optional">{voice ? ' (optional)' : ' (or type it)'}</span>}
+            </label>
+            <textarea id="fb-message" className="fb-textarea" rows={4} maxLength={5000}
               placeholder={placeholder} value={message}
               onChange={(e) => { setMessage(e.target.value); setError(''); }} disabled={sending} />
+
+            <div className="fb-shot">
+              {shot ? (
+                <div className="fb-shot-preview">
+                  <img src={shot.url} alt="Screenshot to send" />
+                  <button type="button" className="vr-link" onClick={() => setShot(null)} disabled={sending}>Remove screenshot</button>
+                </div>
+              ) : (
+                <label className="fb-shot-btn">
+                  <input type="file" accept="image/png,image/jpeg,image/webp" disabled={sending}
+                    onChange={(e) => { attachImage(e.target.files?.[0]); e.target.value = ''; }} />
+                  📎 Attach a screenshot <span>or paste one with Ctrl+V</span>
+                </label>
+              )}
+            </div>
 
             {!signedIn && (
               <>
@@ -125,7 +182,7 @@ export default function FeedbackModal({ user, initialKind = 'bug', withError = f
                     <ol>{context.breadcrumbs.slice(-8).map((c, i) => <li key={i}>{c.type}: {c.msg}</li>)}</ol>
                   </>
                 )}
-                <div className="fb-privacy">We never send what you typed in other fields, your password, or your design content.</div>
+                <div className="fb-privacy">We never send what you typed in other fields, your password, or your design content. Voice notes and screenshots are seen only by the ArchFlow team.</div>
               </div>
             )}
 

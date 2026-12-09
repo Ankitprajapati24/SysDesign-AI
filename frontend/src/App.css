@@ -2213,6 +2213,8 @@ body.dark .donts-card .guideline-card-header {
 /* Usage meter under the chat input */
 .usage-meter { font-size: 11.5px; color: var(--text-ter); padding: 4px 4px 0; text-align: right; }
 .usage-meter.low { color: var(--danger); }
+.usage-meter.guest { text-align: left; color: var(--text-sec); }
+.usage-signup { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); font-weight: 600; cursor: pointer; text-decoration: underline; }
 
 /* ── Soft email verification ─────────────────────────────── */
 .verify-banner {
@@ -2442,6 +2444,34 @@ body.dark .donts-card .guideline-card-header {
   font-size: 11px; font-weight: 600; cursor: pointer;
 }
 .feedback-modal { max-width: 520px; width: 100%; }
+/* Voice note: highlighted first, because speaking explains a problem best */
+.fb-voice { border: 1.5px solid var(--accent); background: var(--accent-light); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.fb-voice-head { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.fb-voice-head b { font-size: 14px; color: var(--text); }
+.fb-voice-head span { color: var(--text-sec); }
+.fb-optional { font-weight: 400; color: var(--text-ter); }
+.vr { display: flex; flex-direction: column; gap: 8px; }
+.vr-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.vr-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; background: var(--accent); color: #fff; border: 0; border-radius: 999px; padding: 8px 16px; font-size: 13.5px; font-weight: 600; cursor: pointer; font-family: inherit; }
+.vr-btn:hover:not(:disabled) { background: var(--accent-hover); }
+.vr-btn:disabled { opacity: .6; cursor: not-allowed; }
+.vr-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.vr-btn.stop { background: var(--text); color: var(--bg); }
+.vr-dot { width: 10px; height: 10px; border-radius: 50%; background: #e0401a; animation: vr-pulse 1s ease-in-out infinite; }
+@keyframes vr-pulse { 50% { opacity: .3; } }
+.vr-time { font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 600; }
+.vr-done audio { width: 100%; height: 36px; }
+.vr-len { font-size: 12.5px; color: var(--text-sec); margin-right: auto; }
+.vr-link { background: none; border: 0; padding: 0; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--accent); cursor: pointer; }
+.vr-error { font-size: 12.5px; color: var(--danger); }
+.fb-shot-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text); border: 1px dashed var(--border2); border-radius: 10px; padding: 9px 12px; cursor: pointer; }
+.fb-shot-btn:hover { border-color: var(--accent); }
+.fb-shot-btn span { font-weight: 400; color: var(--text-ter); }
+.fb-shot-btn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.fb-shot-btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fb-shot-preview { display: flex; align-items: center; gap: 12px; }
+.fb-shot-preview img { width: 120px; max-height: 80px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
+@media (prefers-reduced-motion: reduce) { .vr-dot { animation: none; } }
 .feedback-form { display: flex; flex-direction: column; gap: 8px; }
 .fb-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
 .fb-kind {
@@ -2626,3 +2656,11 @@ body.dark .donts-card .guideline-card-header {
   padding: 6px 10px; font-size: 12.5px; cursor: pointer;
 }
 .sidebar-about-btn:hover { color: var(--text); background: var(--border); }
+
+/* Admin inbox: voice notes and screenshots on a report */
+.fb-attachments { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; }
+.fb-attachment { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.fb-attachment-label { font-size: 13px; font-weight: 600; }
+.fb-attachment-label span { font-weight: 400; color: var(--text-ter); }
+.fb-attachment audio { width: 100%; height: 36px; }
+.fb-attachment img { max-width: 100%; max-height: 320px; border-radius: 8px; border: 1px solid var(--border); display: block; }

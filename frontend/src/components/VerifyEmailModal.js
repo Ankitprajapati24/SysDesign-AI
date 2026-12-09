@@ -131,7 +131,7 @@ export default function VerifyEmailModal({ email, justSignedUp, onClose, onVerif
         {step === 'done' && (
           <>
             <p className="verify-text">
-              Thanks! <strong>{email}</strong> is verified. You can now create more projects.
+              Thanks! <strong>{email}</strong> is verified.
             </p>
             <div className="verify-actions">
               <button className="auth-submit-pill-btn verify-primary" onClick={onClose}>Continue →</button>

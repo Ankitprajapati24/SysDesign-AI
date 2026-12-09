@@ -75,6 +75,25 @@ export async function sendReport(body) {
   return data;
 }
 
+// A user report with a voice note and/or screenshot: sent as a multipart form
+// (the browser sets the Content-Type boundary itself).
+export async function sendReportWithFiles(body, { voice, voiceSeconds, screenshot } = {}) {
+  const form = new FormData();
+  form.append('payload', JSON.stringify(body));
+  if (voice) {
+    form.append('voice', voice, 'voice-note');
+    if (voiceSeconds != null) form.append('voice_seconds', String(Math.round(voiceSeconds)));
+  }
+  if (screenshot) form.append('screenshot', screenshot, screenshot.name || 'screenshot');
+  const headers = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${API_BASE}/api/feedback/with-files`, { method: 'POST', headers, body: form });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || 'Could not send the report. Please try again.');
+  return data;
+}
+
 function autoReport(message, details) {
   const key = String(message).slice(0, 200);
   if (!message || sentErrors.has(key) || autoReports >= MAX_AUTO_REPORTS) return;

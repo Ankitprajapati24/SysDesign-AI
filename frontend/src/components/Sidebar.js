@@ -22,6 +22,7 @@ export default function Sidebar({
   feedbackUnread = 0,
   onOpenMyReports,
   onOpenAbout,
+  onOpenTour,
   onLogout,
   colorMode,
   setColorMode,
@@ -194,6 +195,7 @@ export default function Sidebar({
         <div className="sidebar-feedback-row">
           <button className="sidebar-feedback-btn" onClick={onOpenFeedback}>💬 Send feedback</button>
           <button className="sidebar-about-btn" onClick={onOpenAbout} title="About ArchFlow and its developer">ⓘ About</button>
+          {onOpenTour && <button className="sidebar-about-btn" onClick={onOpenTour} title="A quick walk through ArchFlow">Take the tour</button>}
           {feedbackUnread > 0 && (
             <button className="sidebar-reports-badge" onClick={onOpenMyReports}
               title="New replies to your reports">

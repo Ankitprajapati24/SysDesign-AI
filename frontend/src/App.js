@@ -22,6 +22,7 @@ import SQLView from "./components/SQLView";
 import Landing from "./components/Landing";
 import ArtifactLoading from "./components/ArtifactLoading";
 import Logo from "./components/Logo";
+import ProductTour from "./components/ProductTour";
 import "./App.css";
 
 const AUTH_PATHS = {
@@ -72,6 +73,7 @@ function App() {
   const [usage, setUsage] = useState(null);
 
   const [isConvertModalOpen, setIsConvertModalOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [convertEmail, setConvertEmail] = useState("");
   const [convertPassword, setConvertPassword] = useState("");
   const [convertError, setConvertError] = useState("");
@@ -83,7 +85,7 @@ function App() {
 
   // Dark/light mode: the header toggle, remembered in this browser only.
   // The brand colour is fixed for everyone (App.css, "Brand colour").
-  const [colorMode, setColorMode] = useState(() => localStorage.getItem("color-mode") || "dark");
+  const [colorMode, setColorMode] = useState(() => localStorage.getItem("color-mode") || "light"); // new visitors start in light mode
   // Layout preferences: saved to each user's own account (never shared
   // between accounts); reset to the defaults on sign-out.
   const [chatSide, setChatSide] = useState("left");
@@ -566,7 +568,7 @@ function App() {
       });
       const d = await res.json();
       if (res.ok) {
-        showToast("Account upgraded successfully!", "ok");
+        showToast("Account created. You can generate designs now.", "ok");
         setUser(prev => {
           const upgraded = { ...prev, role: "user", email: convertEmail.toLowerCase(), email_verified: false };
           userRef.current = upgraded;
@@ -643,6 +645,19 @@ function App() {
         ...rows.map((m, i) => ({ id: `hist-${projectId}-${i}`, role: m.role, text: m.content, intent: m.intent })),
       ]);
     } catch { }
+  };
+
+  // First-run product tour: shown once per account (remembered in this browser),
+  // and again whenever the user picks "Take the tour" in the sidebar.
+  const tourKey = user ? `af-tour-done:${user.id}` : null;
+  useEffect(() => {
+    if (view !== "workspace" || !tourKey || verifyModal || localStorage.getItem(tourKey)) return;
+    const t = setTimeout(() => setTourOpen(true), 600); // let the layout settle first
+    return () => clearTimeout(t);
+  }, [view, tourKey, verifyModal]);
+  const closeTour = () => {
+    if (tourKey) localStorage.setItem(tourKey, "1");
+    setTourOpen(false);
   };
 
   const handleNewProject = () => {
@@ -830,6 +845,12 @@ function App() {
   const triggerGenerate = async (override) => {
     const promptText = (typeof override === "string" ? override : inputText).trim();
     if (!promptText || loading || chatThinking) return;
+    // Guests can look around, but generating needs a free account. Keep what they typed.
+    if (userRef.current?.role === "guest") {
+      if (typeof override === "string") setInputText(promptText);
+      setIsConvertModalOpen(true);
+      return;
+    }
     setInputText("");
     const inProject = !!(currentProjectId && currentArtifacts);
     const history = inProject ? [] : messages
@@ -1210,6 +1231,7 @@ function App() {
         feedbackUnread={feedbackUnread}
         onOpenMyReports={() => { setSettingsSection("reports"); navigate("/settings"); }}
         onOpenAbout={() => openDeck("developer")}
+        onOpenTour={() => { setMobileSidebarOpen(false); setTourOpen(true); }}
         onLogout={handleLogout}
         colorMode={colorMode}
         setColorMode={setColorMode}
@@ -1452,10 +1474,15 @@ function App() {
               </svg>
             </button>
           </div>
-          {usage && usage.ai_limit != null && (
+          {user?.role === "guest" ? (
+            <div className="usage-meter guest">
+              You're looking around as a guest.{" "}
+              <button type="button" className="usage-signup" onClick={() => setIsConvertModalOpen(true)}>Create a free account</button>
+              {" "}to generate designs.
+            </div>
+          ) : usage && usage.ai_limit != null && (
             <div className={`usage-meter ${usage.ai_limit - usage.ai_used <= 1 ? "low" : ""}`}>
               {Math.max(usage.ai_limit - usage.ai_used, 0)} of {usage.ai_limit} AI requests left today
-              {user?.role === "guest" && " · sign up for more"}
             </div>
           )}
         </div>
@@ -1635,12 +1662,12 @@ function App() {
         <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && setIsConvertModalOpen(false)}>
           <div className="modal-box">
             <div className="modal-header">
-              <h3>Upgrade Account</h3>
+              <h3>Create your free account</h3>
               <button className="modal-close" onClick={() => setIsConvertModalOpen(false)}>✕</button>
             </div>
             <div className="modal-body">
               <p style={{ fontSize: '13px', color: 'var(--text-sec)', marginBottom: '15px' }}>
-                Enter your email and password to convert your guest account to a permanent account. Your projects will be saved!
+                Generating designs needs a free account. Enter your email and a password; anything you set up as a guest is kept.
               </p>
               <form onSubmit={handleConvertGuestSubmit}>
                 <div className="auth-input-group" style={{ marginBottom: '12px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -1683,7 +1710,7 @@ function App() {
                   style={{ width: '100%', padding: '10px', background: 'var(--accent)', border: 'none', borderRadius: '6px', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}
                   disabled={convertLoading}
                 >
-                  {convertLoading ? "Upgrading..." : "Save Progress & Upgrade"}
+                  {convertLoading ? "Upgrading..." : "Create account"}
                 </button>
               </form>
             </div>
@@ -1716,6 +1743,9 @@ function App() {
         </button>
       </div>
 
+      {tourOpen && (
+        <ProductTour colorMode={colorMode} onSetTheme={setColorMode} onClose={closeTour} />
+      )}
       {overlays()}
     </div>
   );
