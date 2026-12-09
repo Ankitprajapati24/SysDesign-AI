@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { API_BASE } from '../config';
 import { apiFetch } from '../utils/api';
 import AdminFeedback from './AdminFeedback';
+import AdminProjectView from './AdminProjectView';
 
 export default function AdminPanel({ token, onCloseAdmin, onToast }) {
   const [tab, setTab] = useState('overview'); // overview | feedback
@@ -9,13 +10,16 @@ export default function AdminPanel({ token, onCloseAdmin, onToast }) {
   const [users, setUsers] = useState([]);
   const [projects, setProjects] = useState([]);
   const [search, setSearch] = useState('');
+  const [projectSearch, setProjectSearch] = useState('');
+  const [viewProject, setViewProject] = useState(null);
+  const projectsUrl = `${API_BASE}/api/admin/projects${projectSearch ? `?q=${encodeURIComponent(projectSearch)}` : ''}`;
   const [loading, setLoading] = useState(true);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [lastRefreshed, setLastRefreshed] = useState(new Date());
 
   useEffect(() => {
     loadAllAdminData();
-  }, [search]);
+  }, [search, projectSearch]);
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -23,7 +27,7 @@ export default function AdminPanel({ token, onCloseAdmin, onToast }) {
       refreshAdminDataSilent();
     }, 15000);
     return () => clearInterval(interval);
-  }, [autoRefresh, search]);
+  }, [autoRefresh, search, projectSearch]);
 
   const refreshAdminDataSilent = async () => {
     try {
@@ -41,7 +45,7 @@ export default function AdminPanel({ token, onCloseAdmin, onToast }) {
       const ur = await usersRes.json();
       if (ur.success) setUsers(ur.data.items || []);
 
-      const projectsRes = await apiFetch(`${API_BASE}/api/admin/projects`, { headers });
+      const projectsRes = await apiFetch(projectsUrl, { headers });
       const pr = await projectsRes.json();
       if (pr.success) setProjects(pr.data.items || []);
       
@@ -71,7 +75,7 @@ export default function AdminPanel({ token, onCloseAdmin, onToast }) {
       if (ur.success) setUsers(ur.data.items || []);
 
       // 3. Fetch Projects
-      const projectsRes = await apiFetch(`${API_BASE}/api/admin/projects`, { headers });
+      const projectsRes = await apiFetch(projectsUrl, { headers });
       const pr = await projectsRes.json();
       if (pr.success) setProjects(pr.data.items || []);
       
@@ -272,7 +276,14 @@ export default function AdminPanel({ token, onCloseAdmin, onToast }) {
                             {u.role}
                           </span>
                         </td>
-                        <td>{u.project_count || 0}</td>
+                        <td>
+                          {u.project_count ? (
+                            <button type="button" className="admin-link-btn" title="Show this user's projects"
+                              onClick={() => { setProjectSearch(u.email); document.getElementById('admin-projects')?.scrollIntoView({ behavior: 'smooth' }); }}>
+                              {u.project_count}
+                            </button>
+                          ) : 0}
+                        </td>
                         <td>{u.created_at ? new Date(u.created_at).toLocaleDateString() : 'N/A'}</td>
                         <td>{u.last_generation_at ? new Date(u.last_generation_at).toLocaleString() : 'Never'}</td>
                         <td>
@@ -311,8 +322,12 @@ export default function AdminPanel({ token, onCloseAdmin, onToast }) {
           </div>
 
           {/* SYSTEM PROJECTS */}
-          <div className="admin-card">
-            <h3>System Projects (Latest)</h3>
+          <div className="admin-card" id="admin-projects">
+            <div className="admin-projects-head">
+              <h3>Projects</h3>
+              <input type="search" className="auth-custom-input admin-project-search" placeholder="Search by title, description or owner email…"
+                value={projectSearch} onChange={(e) => setProjectSearch(e.target.value)} aria-label="Search projects" />
+            </div>
             <div className="table-wrap">
               <table className="admin-table">
                 <thead>
@@ -321,13 +336,14 @@ export default function AdminPanel({ token, onCloseAdmin, onToast }) {
                     <th>Title</th>
                     <th>Owner</th>
                     <th>Created At</th>
+                    <th style={{ textAlign: 'right' }}>Open</th>
                   </tr>
                 </thead>
                 <tbody>
                   {projects.length === 0 ? (
                     <tr>
-                      <td colSpan="4" style={{ textAlign: 'center', color: 'var(--muted)', padding: '20px' }}>
-                        No projects created yet
+                      <td colSpan="5" style={{ textAlign: 'center', color: 'var(--muted)', padding: '20px' }}>
+                        {projectSearch ? 'No matching projects' : 'No projects created yet'}
                       </td>
                     </tr>
                   ) : (
@@ -337,6 +353,7 @@ export default function AdminPanel({ token, onCloseAdmin, onToast }) {
                         <td style={{ fontWeight: 500 }}>{p.title || 'Untitled'}</td>
                         <td>{p.owner_email || 'Unknown'}</td>
                         <td>{p.created_at ? new Date(p.created_at).toLocaleString() : ''}</td>
+                        <td className="actions-cell"><button type="button" className="dg-btn" onClick={() => setViewProject(p.id)}>View</button></td>
                       </tr>
                     ))
                   )}
@@ -346,6 +363,7 @@ export default function AdminPanel({ token, onCloseAdmin, onToast }) {
           </div>
         </>
       )}
+      {viewProject && <AdminProjectView projectId={viewProject} onClose={() => setViewProject(null)} />}
     </div>
   );
 }

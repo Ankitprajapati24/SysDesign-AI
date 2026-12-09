@@ -22,7 +22,8 @@ import SQLView from "./components/SQLView";
 import Landing from "./components/Landing";
 import ArtifactLoading from "./components/ArtifactLoading";
 import Logo from "./components/Logo";
-import ProductTour from "./components/ProductTour";
+import ProductTour, { FIRST_TOUR, DESIGN_TIPS } from "./components/ProductTour";
+import ThemeToggle from "./components/ThemeToggle";
 import "./App.css";
 
 const AUTH_PATHS = {
@@ -73,7 +74,7 @@ function App() {
   const [usage, setUsage] = useState(null);
 
   const [isConvertModalOpen, setIsConvertModalOpen] = useState(false);
-  const [tourOpen, setTourOpen] = useState(false);
+  const [tour, setTour] = useState(null); // null | "first" | "tips"
   const [convertEmail, setConvertEmail] = useState("");
   const [convertPassword, setConvertPassword] = useState("");
   const [convertError, setConvertError] = useState("");
@@ -647,17 +648,32 @@ function App() {
     } catch { }
   };
 
-  // First-run product tour: shown once per account (remembered in this browser),
-  // and again whenever the user picks "Take the tour" in the sidebar.
+  // Onboarding (remembered per account in this browser):
+  // - "first": a short tour the first time the account opens the app (and from
+  //   "Take the tour" in the sidebar), ending with the first design as the goal;
+  // - "tips": shown once, after the first design appears (refine, export, feedback).
   const tourKey = user ? `af-tour-done:${user.id}` : null;
+  const tipsKey = user ? `af-tips-done:${user.id}` : null;
   useEffect(() => {
-    if (view !== "workspace" || !tourKey || verifyModal || localStorage.getItem(tourKey)) return;
-    const t = setTimeout(() => setTourOpen(true), 600); // let the layout settle first
+    if (view !== "workspace" || !tourKey || verifyModal || tour || localStorage.getItem(tourKey)) return;
+    const t = setTimeout(() => setTour("first"), 600); // let the layout settle first
     return () => clearTimeout(t);
-  }, [view, tourKey, verifyModal]);
+  }, [view, tourKey, verifyModal, tour]);
+  useEffect(() => {
+    if (view !== "workspace" || !tipsKey || !currentArtifacts || loading || tour || localStorage.getItem(tipsKey)) return;
+    const t = setTimeout(() => setTour("tips"), 900);
+    return () => clearTimeout(t);
+  }, [view, tipsKey, currentArtifacts, loading, tour]);
   const closeTour = () => {
-    if (tourKey) localStorage.setItem(tourKey, "1");
-    setTourOpen(false);
+    const key = tour === "tips" ? tipsKey : tourKey;
+    if (key) localStorage.setItem(key, "1");
+    setTour(null);
+  };
+  const TOUR_EXAMPLE = "A college library system where students borrow books, librarians manage fines, and reminders go out by email.";
+  const finishFirstTour = () => {
+    closeTour();
+    if (userRef.current?.role === "guest") setIsConvertModalOpen(true);
+    else setTimeout(() => textareaRef.current?.focus(), 50);
   };
 
   const handleNewProject = () => {
@@ -1231,7 +1247,7 @@ function App() {
         feedbackUnread={feedbackUnread}
         onOpenMyReports={() => { setSettingsSection("reports"); navigate("/settings"); }}
         onOpenAbout={() => openDeck("developer")}
-        onOpenTour={() => { setMobileSidebarOpen(false); setTourOpen(true); }}
+        onOpenTour={() => { setMobileSidebarOpen(false); setTour("first"); }}
         onLogout={handleLogout}
         colorMode={colorMode}
         setColorMode={setColorMode}
@@ -1283,24 +1299,7 @@ function App() {
             />
           </div>
           <div className="chat-header-right" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div className="mode-toggle chat-theme-toggle" style={{ marginRight: '4px' }}>
-              <button
-                type="button"
-                className={`mode-btn ${colorMode === 'dark' ? 'active' : ''}`}
-                onClick={() => setColorMode('dark')}
-                title="Dark mode"
-              >
-                Dark
-              </button>
-              <button
-                type="button"
-                className={`mode-btn ${colorMode === 'light' ? 'active' : ''}`}
-                onClick={() => setColorMode('light')}
-                title="Light mode"
-              >
-                Light
-              </button>
-            </div>
+            <ThemeToggle colorMode={colorMode} onToggle={() => setColorMode(colorMode === "dark" ? "light" : "dark")} className="chat-theme-toggle" />
             {currentProjectId && (
               <button
                 className="share-btn"
@@ -1516,24 +1515,7 @@ function App() {
             <span className="artifacts-header-title">Artifacts</span>
           </div>
           <div className="artifacts-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div className="mode-toggle" style={{ marginRight: '6px' }}>
-              <button
-                type="button"
-                className={`mode-btn ${colorMode === 'dark' ? 'active' : ''}`}
-                onClick={() => setColorMode('dark')}
-                title="Dark mode"
-              >
-                Dark
-              </button>
-              <button
-                type="button"
-                className={`mode-btn ${colorMode === 'light' ? 'active' : ''}`}
-                onClick={() => setColorMode('light')}
-                title="Light mode"
-              >
-                Light
-              </button>
-            </div>
+            <ThemeToggle colorMode={colorMode} onToggle={() => setColorMode(colorMode === "dark" ? "light" : "dark")} />
             {currentArtifacts && (
               <>
                 {!isSaved && (
@@ -1743,8 +1725,15 @@ function App() {
         </button>
       </div>
 
-      {tourOpen && (
-        <ProductTour colorMode={colorMode} onSetTheme={setColorMode} onClose={closeTour} />
+      {tour && (
+        tour === "first" ? (
+          <ProductTour key="first" steps={FIRST_TOUR} onClose={closeTour}
+            onAction={(id) => id === "example" && setInputText((t) => t.trim() ? t : TOUR_EXAMPLE)}
+            finishLabel={user?.role === "guest" ? "Create a free account" : "Write my first idea"}
+            onFinish={finishFirstTour} />
+        ) : (
+          <ProductTour key="tips" steps={DESIGN_TIPS} onClose={closeTour} finishLabel="Got it" />
+        )
       )}
       {overlays()}
     </div>
