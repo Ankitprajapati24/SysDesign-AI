@@ -277,6 +277,8 @@
 .lp .fcol .sans { font-family: Inter, system-ui, sans-serif; font-size: 14px; }
 .lp .fcol .cta-mini { margin-top: 14px; display: inline-flex; padding: 9px 16px; border-radius: 999px; border: 0; background: var(--accent); color: #fff; font: 700 13.5px Inter, system-ui, sans-serif; }
 .lp .fbottom { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--dim); }
+.lp .flegal a { color: var(--muted); text-decoration: none; }
+.lp .flegal a:hover { color: var(--text); text-decoration: underline; }
 
 @media (max-width: 900px) {
   .lp .links { display: none; }

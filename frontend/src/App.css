@@ -3,7 +3,7 @@
    Clean, professional. Inspired by GitHub / Google / Netflix.
    ============================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Roboto:wght@500&display=swap'); /* Roboto 500: Google sign-in button */
 
 /* ---------- Light Mode (default corporate style) ---------- */
 :root {
@@ -352,9 +352,27 @@ body:not(.dark) .auth-container-wrapper {
    keeps the space closed until it has loaded (or when it is turned off). */
 .google-btn-wrap { width: 100%; display: flex; justify-content: center; }
 .google-btn-wrap:not(.ready) { height: 0; overflow: hidden; }
-.google-btn-wrap.ready { min-height: 44px; margin-bottom: 10px; }
-.google-btn-wrap.busy { opacity: .6; pointer-events: none; }
-.google-btn { width: 100%; max-width: 400px; display: flex; justify-content: center; color-scheme: normal; }
+.google-btn-wrap.ready { margin-bottom: 10px; }
+.google-btn-wrap.busy { opacity: .7; pointer-events: none; }
+/* Google's sign-in button, drawn to Google's branding guidelines (pill, 40px, Roboto Medium 14px).
+   Light: white #FFFFFF, border #747775, text #1F1F1F.  Dark: #131314, border #8E918F, text #E3E3E3. */
+.gbtn { position: relative; width: 100%; max-width: 400px; height: 40px; border-radius: 20px; overflow: hidden; }
+.gbtn-face {
+  height: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 12px;
+  border-radius: 20px; border: 1px solid #747775; background: #ffffff; color: #1f1f1f;
+  font: 500 14px/20px 'Roboto', Arial, sans-serif; letter-spacing: .25px; white-space: nowrap;
+  transition: background-color .15s, box-shadow .15s;
+}
+.gbtn--dark .gbtn-face { background: #131314; border-color: #8e918f; color: #e3e3e3; }
+/* State layers from Google's guidelines: a light tint on hover, a shadow ring for keyboard focus */
+.gbtn:hover .gbtn-face { background: #f5f6f6; box-shadow: 0 1px 2px rgba(60,64,67,.3), 0 1px 3px 1px rgba(60,64,67,.15); }
+.gbtn--dark:hover .gbtn-face { background: #232425; box-shadow: none; }
+.gbtn:focus-within .gbtn-face { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+.gbtn-g { flex-shrink: 0; }
+/* Google's real button on top: invisible, but it receives the click and keyboard focus */
+.gbtn-hit { position: absolute; inset: 0; opacity: .01; display: flex; align-items: center; justify-content: center; }
+.gbtn-hit iframe { margin: 0 !important; }
+.google-btn { color-scheme: normal; }
 .google-btn-wrap:not(.ready) + .google-or { display: none; }
 .modal-or { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; font-size: 12px; color: var(--text-sec); }
 .modal-or::before, .modal-or::after { content: ""; flex: 1; height: 1px; background: var(--border2); }
@@ -2313,6 +2331,9 @@ body.dark .donts-card .guideline-card-header {
 .settings-danger-btn { background: none; color: #f85149; border: 1px solid rgba(248, 81, 73, 0.5); }
 .settings-danger-btn:hover:not(:disabled) { background: rgba(248, 81, 73, 0.1); }
 .settings-primary-btn:disabled, .settings-secondary-btn:disabled, .settings-danger-btn:disabled { opacity: 0.5; cursor: default; }
+.settings-danger-card { border-color: rgba(248, 81, 73, 0.35); }
+.settings-danger-solid { background: #d1242f; color: #fff; border-color: #d1242f; }
+.settings-danger-solid:hover:not(:disabled) { background: #b31d27; }
 .settings-link-btn { background: none; border: none; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; padding: 4px 0; }
 .profile-head { display: flex; align-items: center; gap: 14px; }
 .profile-avatar {

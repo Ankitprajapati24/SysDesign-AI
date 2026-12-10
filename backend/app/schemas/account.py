@@ -37,6 +37,11 @@ class ChangePasswordRequest(BaseModel):
     new_password: str = Field(min_length=8, max_length=72)
 
 
+class DeleteAccountRequest(BaseModel):
+    # The user types their email to confirm (works for password and Google accounts alike)
+    confirm_email: str = Field(max_length=254)
+
+
 class AccountOut(BaseModel):
     email: str
     display_name: Optional[str]

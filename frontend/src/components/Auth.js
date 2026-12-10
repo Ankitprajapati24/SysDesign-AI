@@ -597,7 +597,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
           )}
 
           <div className="auth-card-footer">
-            <p>By signing up, I agree to the <span className="footer-link">Terms of Use</span> and <span className="footer-link">Privacy Policy</span>.</p>
+            <p>By continuing, you agree to the <a className="footer-link" href="/terms" target="_blank" rel="noopener">Terms of Service</a> and <a className="footer-link" href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
           </div>
         </div>
       </div>

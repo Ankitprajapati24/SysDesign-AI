@@ -52,7 +52,7 @@ export default function AccountSettings({
   user, chatSide, setChatSide,
   defaultTab, setDefaultTab, onResetPanelWidth, onBack, onOpenProject, onVerifyEmail,
   onUserChange, onNewTokens, onToast, workspaces = [], initialSection = 'profile', onWorkspacesChanged,
-  onOpenFeedback, onReportsSeen,
+  onOpenFeedback, onReportsSeen, onAccountDeleted,
 }) {
   const [section, setSection] = useState(initialSection);
   useEffect(() => { setSection(initialSection); }, [initialSection]);
@@ -90,7 +90,10 @@ export default function AccountSettings({
             <MyReportsSection onOpenFeedback={onOpenFeedback} onSeen={onReportsSeen} onToast={onToast} />
           )}
           {section === 'security' && (
-            <SecuritySection isGuest={isGuest} onNewTokens={onNewTokens} onToast={onToast} />
+            <>
+              <SecuritySection isGuest={isGuest} onNewTokens={onNewTokens} onToast={onToast} />
+              {!isGuest && user?.role !== 'admin' && <DeleteAccountCard email={user?.email} onDeleted={onAccountDeleted} />}
+            </>
           )}
           {section === 'preferences' && (
             <PreferencesSection
@@ -228,6 +231,58 @@ function ProfileSection({ user, isGuest, workspaces, onOpenProject, onVerifyEmai
         )}
       </section>
     </>
+  );
+}
+
+// Right to erasure: the user can delete their account and all its data themselves.
+function DeleteAccountCard({ email, onDeleted }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const matches = typed.trim().toLowerCase() === (email || '').toLowerCase();
+
+  const remove = async (e) => {
+    e.preventDefault();
+    if (!matches) { setError('Type your account email exactly to confirm.'); return; }
+    setBusy(true);
+    setError('');
+    try {
+      await send('delete', 'POST', { confirm_email: typed });
+      onDeleted();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="settings-card settings-danger-card">
+      <h2>Delete account</h2>
+      <p className="settings-help">
+        Permanently deletes your account and everything in it: all projects and their documents, chat,
+        versions and share links, your workspaces, and your feedback reports with voice notes and screenshots.
+        This can't be undone. Export anything you want to keep first.
+      </p>
+      {!open ? (
+        <button className="settings-danger-btn" onClick={() => setOpen(true)}>Delete my account…</button>
+      ) : (
+        <form onSubmit={remove} className="settings-form" noValidate>
+          <label className="auth-input-label" htmlFor="del-email">Type <b>{email}</b> to confirm</label>
+          <input id="del-email" className="auth-custom-input" value={typed} autoComplete="off" spellCheck={false}
+            onChange={(e) => { setTyped(e.target.value); setError(''); }} disabled={busy} />
+          {error && <div className="auth-error-msg" role="alert">{error}</div>}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="submit" className="settings-danger-btn settings-danger-solid" disabled={busy}>
+              {busy ? 'Deleting…' : 'Permanently delete my account'}
+            </button>
+            <button type="button" className="settings-secondary-btn" onClick={() => { setOpen(false); setTyped(''); setError(''); }} disabled={busy}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }
 
