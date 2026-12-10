@@ -62,7 +62,7 @@ export default function AccountSettings({
     <div className="settings-page">
       <header className="settings-topbar">
         <button className="settings-back" onClick={onBack}>← Back to workspace</button>
-        <div className="settings-brand"><Logo size={24} showBackground={true} /><span>ArchFlow</span></div>
+        <div className="settings-brand"><Logo size={24} /><span>ArchFlow</span></div>
       </header>
 
       <div className="settings-body">

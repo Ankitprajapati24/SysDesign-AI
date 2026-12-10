@@ -75,7 +75,7 @@ export default function Sidebar({
       {/* Top row: logo + new button */}
       <div className="sidebar-top">
         <div className="sidebar-logo">
-          <Logo size={28} showBackground={true} />
+          <Logo size={28} animate="intro" />
           <span className="sidebar-logo-name">ArchFlow</span>
         </div>
         <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>

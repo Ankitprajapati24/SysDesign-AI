@@ -51,19 +51,20 @@
 
 /* ---------- Dark Mode (Premium Glassmorphism) ---------- */
 body.dark {
-  --bg:        #08090c;
-  --surface:   rgba(13, 14, 18, 0.75);
-  --surface2:  #161821;
-  --surface3:  #1e202b;
+  /* Neutral graphite dark (no blue tint), like modern editors and browsers */
+  --bg:        #1f1f1f;
+  --surface:   rgba(38, 38, 38, 0.8);
+  --surface2:  #262626;
+  --surface3:  #303030;
 
   --border:    rgba(255, 255, 255, 0.08);
   --border2:   rgba(255, 255, 255, 0.15);
 
   --text:      #ffffff;
-  --text-sec:  #94a3b8;
-  --text-ter:  #475569;
+  --text-sec:  #a3a3a3;
+  --text-ter:  #6e6e6e;
 
-  --sidebar:      #0b0c10;
+  --sidebar:      #181818;
   --sidebar-border: rgba(255, 255, 255, 0.05);
 
   --shadow:   0 10px 15px -3px rgba(0, 0, 0, 0.5);
@@ -73,11 +74,8 @@ body.dark {
   --accent-light: rgba(224, 64, 26, 0.10);
   --accent-hover: #c5360f;
   
-  background-color: #08090c;
-  background-image: 
-    radial-gradient(circle at 15% 45%, rgba(139, 92, 246, 0.08), transparent 45%),
-    radial-gradient(circle at 85% 55%, rgba(20, 184, 166, 0.08), transparent 45%);
-  background-attachment: fixed;
+  background-color: #1f1f1f;
+  background-image: none;
 }
 
 /* ---------- Accent Color Overrides ---------- */
@@ -156,15 +154,15 @@ body {
 
 .auth-container-wrapper {
   /* Default Dark Mode Tokens */
-  --auth-bg: #08090c;
-  --auth-card-bg: rgba(13, 14, 18, 0.7);
+  --auth-bg: #1f1f1f;
+  --auth-card-bg: rgba(38, 38, 38, 0.7);
   --auth-border: rgba(255, 255, 255, 0.08);
   --auth-border-light: rgba(255, 255, 255, 0.05);
   --auth-logo-text: #ffffff;
   --auth-title: #ffffff;
-  --auth-text-body: #94a3b8;
-  --auth-text-muted: #475569;
-  --auth-input-bg: #161821;
+  --auth-text-body: #a3a3a3;
+  --auth-text-muted: #6e6e6e;
+  --auth-input-bg: #262626;
   --auth-input-border: rgba(255, 255, 255, 0.08);
   --auth-input-text: #ffffff;
   --auth-google-bg: rgba(255, 255, 255, 0.05);

@@ -3,31 +3,61 @@
 
 <head>
   <meta charset="utf-8" />
-  <link rel="icon" href="%PUBLIC_URL%/favicon.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#000000" />
-  <meta name="description" content="Build smarter. Document faster." />
-  <link rel="apple-touch-icon" href="%PUBLIC_URL%/logo192.png" />
-  <!--
-      manifest.json provides metadata used when your web app is installed on a
-      user's mobile device or desktop. See https://developers.google.com/web/fundamentals/web-app-manifest/
-    -->
-  <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
-  <!--
-      Notice the use of %PUBLIC_URL% in the tags above.
-      It will be replaced with the URL of the `public` folder during the build.
-      Only files inside the `public` folder can be referenced from the HTML.
-
-      Unlike "/favicon.ico" or "favicon.ico", "%PUBLIC_URL%/favicon.ico" will
-      work correctly both with client-side routing and a non-root public URL.
-      Learn how to configure a non-root public URL by running `npm run build`.
-    -->
   <title>ArchFlow</title>
+  <meta name="description" content="Describe your system in plain words. Get the SRS, UML diagrams, database and architecture." />
+  <meta name="theme-color" content="#cc2900" />
+
+  <!-- Icons: SVG for modern browsers, .ico as the fallback, PNG for iOS home screens -->
+  <link rel="icon" href="%PUBLIC_URL%/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="%PUBLIC_URL%/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="%PUBLIC_URL%/apple-touch-icon.png" />
+  <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
+
+  <!-- Link previews (Open Graph / Twitter card) when the site is shared -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="ArchFlow" />
+  <meta property="og:title" content="ArchFlow: software design from plain words" />
+  <meta property="og:description" content="Describe your system in plain words. Get the SRS, UML diagrams, database and architecture." />
+  <meta property="og:url" content="https://arcflow.codebread.fun/" />
+  <meta property="og:image" content="https://arcflow.codebread.fun/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://arcflow.codebread.fun/og-image.png" />
+
+  <script src="%PUBLIC_URL%/theme-boot.js"></script>
+  <!-- Boot screen: shown while the app's JavaScript downloads. React replaces it on first render. -->
+  <style>
+    body { margin: 0; }
+    .boot { position: fixed; inset: 0; background: #ffffff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      font: 600 15px/1 system-ui, -apple-system, "Segoe UI", sans-serif; color: #16181d; letter-spacing: .01em; }
+    html.boot-dark .boot { background: #1f1f1f; color: #f3f3f3; }
+    .boot svg { width: 72px; height: 72px; overflow: visible; }
+    .boot .leg { fill: none; stroke-width: 30; stroke-linecap: round; stroke-dasharray: 1; animation: boot-leg 2.4s cubic-bezier(.65,0,.35,1) infinite; }
+    .boot .leg-r { animation-delay: .25s; }
+    .boot .tip { transform-box: fill-box; transform-origin: 50% 100%; animation: boot-tip 2.4s ease-in-out infinite; }
+    .boot span { opacity: 0; animation: boot-in .4s ease .3s forwards; }
+    @keyframes boot-leg { 0% { stroke-dashoffset: 1; } 35%, 70% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -1; } }
+    @keyframes boot-tip { 0%, 100% { transform: none; } 15% { transform: rotate(-10deg) translateY(4%); } 30% { transform: rotate(8deg) translateY(4%); } 45% { transform: none; } }
+    @keyframes boot-in { to { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .boot .leg, .boot .tip, .boot span { animation: none; stroke-dashoffset: 0; opacity: 1; } }
+  </style>
 </head>
 
 <body>
   <noscript>You need to enable JavaScript to run this app.</noscript>
-  <div id="root"></div>
+  <div id="root">
+    <div class="boot" role="status" aria-label="Loading ArchFlow">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <rect width="200" height="200" rx="48" fill="#cc2900" />
+        <path class="leg" d="M52 168 Q62 96 100 78" pathLength="1" stroke="#f7c6b6" />
+        <path class="leg leg-r" d="M100 78 Q138 96 148 168" pathLength="1" stroke="#ffffff" />
+        <path class="tip" d="M100 14 C100 14 81 40 81 54 C81 65 89 73 100 73 C111 73 119 65 119 54 C119 40 100 14 100 14 Z" fill="#0c1126" stroke="#cc2900" stroke-width="7" />
+      </svg>
+      <span>ArchFlow</span>
+    </div>
+  </div>
   <!--
       This HTML file is a template.
       If you open it directly in the browser, you will see an empty page.

@@ -227,7 +227,7 @@ export default function Landing({ onGetStarted, onOpenDeck, onFeedback, brandNam
 
       <nav className="lp-nav" aria-label="Main">
         <div className="bar glass liquid">
-          <button type="button" className="brand" onClick={toTop} aria-label={`${brandName}, back to top`}><Logo size={30} /> <span className="brand-name">{brandName}</span></button>
+          <button type="button" className="brand" onClick={toTop} aria-label={`${brandName}, back to top`}><Logo size={30} animate="intro" /> <span className="brand-name">{brandName}</span></button>
           <div className="links">
             <a href="#how" onClick={jump('how')}>How it works</a>
             <a href="#who" onClick={jump('who')}>Who it's for</a>

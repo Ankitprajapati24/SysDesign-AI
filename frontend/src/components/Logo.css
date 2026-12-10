@@ -1,0 +1,49 @@
+/* ArchFlow logo colours. "mark" follows the light/dark theme; "tile" is the
+   fixed red brand tile. Brand red: #cc2900 (light) / #e0401a (dark). */
+.af-logo {
+  --lg-bg: #ffffff; --lg-l: #f4b9a6; --lg-r: #cc2900; --lg-d: #0c1126;
+  display: inline-block; vertical-align: middle; flex-shrink: 0; overflow: visible;
+}
+body.dark .af-logo { --lg-bg: #2a2a2a; --lg-l: #6b2a1c; --lg-r: #e0401a; --lg-d: #ffffff; }
+.af-logo--tile, body.dark .af-logo--tile { --lg-bg: #cc2900; --lg-l: #f7c6b6; --lg-r: #ffffff; --lg-d: #0c1126; }
+
+.af-logo-bg { fill: var(--lg-bg); }
+.af-logo--bare .af-logo-bg { fill: transparent; }
+.af-logo-leg { fill: none; stroke-width: 30; stroke-linecap: round; }
+.af-logo-leg-l { stroke: var(--lg-l); }
+.af-logo-leg-r { stroke: var(--lg-r); }
+/* The tip has a thin outline in the tile colour, so it stays separate from the legs */
+.af-logo-tip { fill: var(--lg-d); stroke: var(--lg-bg); stroke-width: 7; transform-box: fill-box; transform-origin: 50% 100%; }
+.af-logo--bare .af-logo-tip { stroke: none; }
+
+/* "intro": the pencil draws the left leg up, then the right leg down, then the tip lands. */
+.af-logo--intro .af-logo-leg { stroke-dasharray: 1; stroke-dashoffset: 1; animation: af-draw .55s cubic-bezier(.65,0,.35,1) forwards; }
+.af-logo--intro .af-logo-leg-r { animation-delay: .35s; }
+.af-logo--intro .af-logo-tip { opacity: 0; animation: af-tip-land .5s cubic-bezier(.34,1.56,.64,1) .7s forwards; }
+@keyframes af-draw { to { stroke-dashoffset: 0; } }
+@keyframes af-tip-land {
+  0% { opacity: 0; transform: translateY(-28%) rotate(-12deg) scale(.7); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: none; }
+}
+
+/* "loop": the same drawing, repeated, for loading. Draw, hold, erase. */
+.af-logo--loop .af-logo-leg { stroke-dasharray: 1; animation: af-loop-leg 2.4s cubic-bezier(.65,0,.35,1) infinite; }
+.af-logo--loop .af-logo-leg-r { animation-delay: .25s; }
+.af-logo--loop .af-logo-tip { animation: af-loop-tip 2.4s ease-in-out infinite; }
+@keyframes af-loop-leg {
+  0% { stroke-dashoffset: 1; }
+  35%, 70% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -1; }
+}
+/* The tip "writes": it tilts back and forth like a pencil while the legs are drawn */
+@keyframes af-loop-tip {
+  0%, 100% { transform: rotate(0) translateY(0); }
+  15% { transform: rotate(-10deg) translateY(4%); }
+  30% { transform: rotate(8deg) translateY(4%); }
+  45% { transform: rotate(0) translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .af-logo .af-logo-leg, .af-logo .af-logo-tip { animation: none !important; opacity: 1 !important; stroke-dashoffset: 0 !important; transform: none !important; }
+}

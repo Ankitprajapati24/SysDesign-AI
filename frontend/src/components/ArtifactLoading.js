@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import Logo from './Logo';
 
 const STEPS = [
   { label: "Analyzing system requirements...", duration: 4000 },
@@ -80,42 +81,10 @@ export default function ArtifactLoading() {
       fontFamily: 'var(--sans)',
       textAlign: 'center'
     }}>
-      {/* Dynamic Animated Spinner / Circular Progress */}
-      <div className="loading-animation-wrapper" style={{ position: 'relative', marginBottom: '30px' }}>
-        <div className="loading-ring-outer" style={{
-          width: '80px',
-          height: '80px',
-          borderRadius: '50%',
-          border: '3px solid transparent',
-          borderTopColor: 'var(--accent)',
-          borderBottomColor: 'var(--accent)',
-          animation: 'spinAnim 2s linear infinite'
-        }} />
-        <div className="loading-ring-inner" style={{
-          position: 'absolute',
-          top: '10px',
-          left: '10px',
-          width: '60px',
-          height: '60px',
-          borderRadius: '50%',
-          border: '3px solid transparent',
-          borderLeftColor: 'var(--text-sec)',
-          borderRightColor: 'var(--text-sec)',
-          animation: 'spinAnimReverse 1.5s linear infinite'
-        }} />
-        <div className="loading-percent" style={{
-          position: 'absolute',
-          top: '0',
-          left: '0',
-          width: '80px',
-          height: '80px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: '14px',
-          fontWeight: '700',
-          color: 'var(--accent)'
-        }}>
+      {/* The logo keeps "drawing" itself while the design is generated */}
+      <div className="loading-logo" style={{ marginBottom: '22px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+        <Logo size={76} animate="loop" title="Generating" />
+        <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--accent)', fontVariantNumeric: 'tabular-nums' }} aria-live="off">
           {progressPercent}%
         </div>
       </div>
@@ -220,14 +189,6 @@ export default function ArtifactLoading() {
 
       {/* Animation CSS inject */}
       <style>{`
-        @keyframes spinAnim {
-          0% { transform: rotate(0deg); }
-          100% { transform: rotate(360deg); }
-        }
-        @keyframes spinAnimReverse {
-          0% { transform: rotate(0deg); }
-          100% { transform: rotate(-360deg); }
-        }
         .loading-pulsate {
           animation: pulsateAnim 1s ease-in-out infinite;
         }

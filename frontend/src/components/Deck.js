@@ -390,7 +390,7 @@ export default function Deck({ onStart, onBack, onFeedback, initialSheet }) {
     <div className="dk-root" ref={rootRef}>
       <header className="dk-top">
         <button type="button" className="dk-brand" onClick={onBack} aria-label="ArchFlow home">
-          <Logo size={26} showBackground /> <span>ArchFlow</span>
+          <Logo size={26} animate="intro" /> <span>ArchFlow</span>
         </button>
         <div className="dk-progress" aria-hidden="true"><span style={{ width: `${((active + 1) / SHEETS.length) * 100}%` }} /></div>
         <button type="button" className="dk-btn" onClick={onStart}>Try ArchFlow</button>
