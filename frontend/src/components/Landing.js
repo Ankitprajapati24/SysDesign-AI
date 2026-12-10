@@ -445,7 +445,7 @@ export default function Landing({ onGetStarted, onOpenDeck, onFeedback, brandNam
               <button type="button" className="cta-mini" onClick={start}>Start designing, free →</button>
             </div>
           </div>
-          <div className="fbottom"><span>© 2026 {brandName} · Built by {d.name}</span><span>Made for students, developers and teams</span></div>
+          <div className="fbottom"><span>© 2026 {brandName} · Built by {d.name}</span><span className="flegal"><a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a></span><span>Made for students, developers and teams</span></div>
         </div>
       </footer>
     </div>

@@ -2313,6 +2313,9 @@ body.dark .donts-card .guideline-card-header {
 .settings-danger-btn { background: none; color: #f85149; border: 1px solid rgba(248, 81, 73, 0.5); }
 .settings-danger-btn:hover:not(:disabled) { background: rgba(248, 81, 73, 0.1); }
 .settings-primary-btn:disabled, .settings-secondary-btn:disabled, .settings-danger-btn:disabled { opacity: 0.5; cursor: default; }
+.settings-danger-card { border-color: rgba(248, 81, 73, 0.35); }
+.settings-danger-solid { background: #d1242f; color: #fff; border-color: #d1242f; }
+.settings-danger-solid:hover:not(:disabled) { background: #b31d27; }
 .settings-link-btn { background: none; border: none; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; padding: 4px 0; }
 .profile-head { display: flex; align-items: center; gap: 14px; }
 .profile-avatar {

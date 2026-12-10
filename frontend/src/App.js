@@ -25,6 +25,7 @@ import Logo from "./components/Logo";
 import ProductTour, { FIRST_TOUR, DESIGN_TIPS } from "./components/ProductTour";
 import ThemeToggle from "./components/ThemeToggle";
 import GoogleButton from "./components/GoogleButton";
+import Legal from "./components/Legal";
 import "./App.css";
 
 const AUTH_PATHS = {
@@ -48,6 +49,7 @@ function App() {
   const workspaceRef = useRef(null);
   const [settingsSection, setSettingsSection] = useState("profile");
   const [deckSheet, setDeckSheet] = useState(null);  // sheet the pitch deck opens at
+  const [legalPage, setLegalPage] = useState("privacy");  // "privacy" | "terms"
   const openDeck = (sheet = null) => { setDeckSheet(sheet); navigate("/deck"); };
   // Soft email verification: null, or { justSignedUp } while the popup is open.
   const [verifyModal, setVerifyModal] = useState(null);
@@ -174,7 +176,7 @@ function App() {
 
   // ── Routing ───────────────────────────────────────────────────────
   // Real URLs: /, /login, /signup, /forgot-password, /reset-password,
-  // /app, /admin, /share/<token>. Netlify serves index.html for all of them.
+  // /app, /admin, /share/<token>, /deck, /privacy, /terms. Netlify serves index.html for all of them.
   const userRef = useRef(null);
 
   const routeTo = (path) => {
@@ -189,6 +191,11 @@ function App() {
     }
     if (path === "/deck") {  // public pitch deck, signed in or not
       setView("deck");
+      return;
+    }
+    if (path === "/privacy" || path === "/terms") {  // public legal pages, signed in or not
+      setLegalPage(path.slice(1));
+      setView("legal");
       return;
     }
     const authMode = AUTH_PATHS[path];
@@ -1155,6 +1162,16 @@ function App() {
     return <ShareViewer shareToken={shareToken} />;
   }
 
+  if (view === "legal") {
+    return (
+      <>
+        <Legal page={legalPage} onBack={() => navigate(userRef.current ? "/app" : "/")}
+          colorMode={colorMode} onToggleTheme={() => setColorMode(colorMode === "dark" ? "light" : "dark")} />
+        {overlays()}
+      </>
+    );
+  }
+
   if (view === "deck") {
     return (
       <>
@@ -1192,6 +1209,11 @@ function App() {
           onUserChange={updateUserFields}
           onNewTokens={handleNewTokens}
           onToast={showToast}
+          onAccountDeleted={() => {
+            clearSessionState();
+            navigate("/", { replace: true });
+            showToast("Your account and all its data have been deleted.", "ok");
+          }}
         />
         {verifyModal && user && (
           <VerifyEmailModal

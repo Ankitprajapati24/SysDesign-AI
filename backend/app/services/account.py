@@ -73,3 +73,40 @@ def change_password(db: Session, user: User, current: str, new: str) -> Token:
     user.hashed_password = get_password_hash(new)
     db.commit()
     return _sign_out_everywhere(db, user)
+
+
+def delete_account(db: Session, user: User, confirm_email: str) -> None:
+    """Permanently deletes the account and everything it owns (right to erasure):
+    projects with their documents, versions, chat and share links; workspaces;
+    feedback reports with voice notes and screenshots; sign-in links (Google);
+    settings, usage counts and sessions. Rows are deleted explicitly so it works
+    the same on every database, whether or not foreign-key cascades are on."""
+    from backend.app.db_models.feedback import FeedbackAttachment, FeedbackMessage, FeedbackReport
+    from backend.app.db_models.project import Project
+    from backend.app.db_models.shared_link import SharedLink
+    from backend.app.db_models.user import (
+        EmailVerification, OAuthAccount, PasswordResetToken, RefreshToken, UsageEvent,
+    )
+    from backend.app.db_models.workspace import Workspace, WorkspaceProject
+
+    if user.role == "admin":
+        raise HTTPException(status_code=400, detail="Admin accounts can't be deleted from here.")
+    if user.role != "guest" and confirm_email.strip().lower() != user.email.lower():
+        raise HTTPException(status_code=400, detail="Type your account email exactly to confirm.")
+
+    report_ids = [r.id for r in db.query(FeedbackReport.id).filter(FeedbackReport.user_id == user.id)]
+    if report_ids:
+        db.query(FeedbackAttachment).filter(FeedbackAttachment.report_id.in_(report_ids)).delete(synchronize_session=False)
+        db.query(FeedbackMessage).filter(FeedbackMessage.report_id.in_(report_ids)).delete(synchronize_session=False)
+        db.query(FeedbackReport).filter(FeedbackReport.id.in_(report_ids)).delete(synchronize_session=False)
+    db.query(SharedLink).filter(SharedLink.created_by == user.id).delete(synchronize_session=False)
+    for project in db.query(Project).filter(Project.user_id == user.id).all():
+        db.delete(project)  # ORM cascade: documents, versions, chat, share link, workspace link
+    ws_ids = [w.id for w in db.query(Workspace.id).filter(Workspace.owner_id == user.id)]
+    if ws_ids:
+        db.query(WorkspaceProject).filter(WorkspaceProject.workspace_id.in_(ws_ids)).delete(synchronize_session=False)
+        db.query(Workspace).filter(Workspace.id.in_(ws_ids)).delete(synchronize_session=False)
+    for model in (OAuthAccount, PasswordResetToken, RefreshToken, UsageEvent, EmailVerification, UserSettings):
+        db.query(model).filter(model.user_id == user.id).delete(synchronize_session=False)
+    db.delete(user)
+    db.commit()
