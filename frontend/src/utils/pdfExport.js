@@ -1,5 +1,6 @@
 // Print preview window used for "Download PDF": the browser's print dialog
 // saves it as a PDF. The document itself is built by utils/exportDocument.js.
+import { LOGO_SVG } from './brandLogo';
 
 export function escapeHtml(str) {
   return (str || '')
@@ -437,12 +438,7 @@ export function openPrintWindow(htmlBody, title, preOpened) {
   <header class="preview-header">
     <div class="preview-logo">
       <div class="logo-icon">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="28" height="28" style="display: inline-block; vertical-align: middle;">
-          <rect width="200" height="200" rx="55" fill="#FAF9F6" />
-          <rect x="72" y="42" width="28" height="90" rx="14" transform="rotate(-30 86 87)" fill="#F3EFE9" />
-          <rect x="98" y="32" width="28" height="110" rx="14" transform="rotate(30 112 87)" fill="#919BFC" />
-          <path d="M90 92 C90 92 72 120 72 138 C72 150 80 158 92 158 C104 158 112 150 112 138 C112 120 90 92 90 92 Z" fill="#0C1126" />
-        </svg>
+        ${LOGO_SVG(28)}
       </div>
       <span style="margin-left: 8px;">ArchFlow</span>
       <span style="font-size: 14px; font-weight: 400; color: #57606a; margin-left: 8px;">— Design Document Preview</span>

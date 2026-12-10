@@ -27,8 +27,10 @@ export default function Logo({ size = 40, variant = 'mark', animate = false, sho
     >
       {title && <title id={`${id}-t`}>{title}</title>}
       <rect className="af-logo-bg" width="200" height="200" rx="48" />
-      <path className="af-logo-leg af-logo-leg-l" d="M52 168 Q62 96 100 78" pathLength="1" />
-      <path className="af-logo-leg af-logo-leg-r" d="M100 78 Q138 96 148 168" pathLength="1" />
+      <g className="af-logo-arch">
+        <path className="af-logo-leg af-logo-leg-l" d="M52 168 Q62 96 100 78" pathLength="1" />
+        <path className="af-logo-leg af-logo-leg-r" d="M100 78 Q138 96 148 168" pathLength="1" />
+      </g>
       <path
         className="af-logo-tip"
         d="M100 14 C100 14 81 40 81 54 C81 65 89 73 100 73 C111 73 119 65 119 54 C119 40 100 14 100 14 Z"

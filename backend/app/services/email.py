@@ -14,7 +14,22 @@ def email_configured() -> bool:
     return bool(settings.BREVO_API_KEY and settings.EMAIL_FROM)
 
 
+def _with_header(html: str) -> str:
+    """Adds the logo above every email. It is an image, not a link, so Brevo's
+    click tracking (which broke links before) does not touch it. Mail apps that
+    block images show the alt text instead."""
+    site = (settings.FRONTEND_URL or "").rstrip("/")
+    if not site.startswith("https://"):
+        return html  # local development: the image would not load anywhere
+    return (f'<div style="font-family:Arial,sans-serif;margin:0 0 18px">'
+            f'<img src="{site}/logo192.png" width="36" height="36" alt="ArcFlow" '
+            f'style="vertical-align:middle;border-radius:9px;border:0">'
+            f'<span style="font-size:17px;font-weight:bold;color:#16181d;vertical-align:middle;margin-left:10px">ArcFlow</span>'
+            f'</div>{html}')
+
+
 def send_email(to: str, subject: str, html: str, text: str) -> bool:
+    html = _with_header(html)
     if not email_configured():
         logger.warning("Email not configured (BREVO_API_KEY / EMAIL_FROM); not sending '%s'", subject)
         return False
