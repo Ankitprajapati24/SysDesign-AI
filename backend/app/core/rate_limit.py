@@ -21,6 +21,15 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def allow(key: str, limit: int, window_seconds: int) -> bool:
+    """Like enforce(), but returns False instead of raising (for throttling side effects)."""
+    try:
+        enforce(key, limit, window_seconds, "")
+        return True
+    except HTTPException:
+        return False
+
+
 def enforce(key: str, limit: int, window_seconds: int, message: str) -> None:
     now = time.monotonic()
     with _lock:

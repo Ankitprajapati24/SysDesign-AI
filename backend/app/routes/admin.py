@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 from backend.app.core.database import get_db
@@ -10,6 +12,7 @@ from backend.app.schemas.admin import (
 )
 from backend.app.services import admin_service
 
+logger = logging.getLogger("designdoc")
 router = APIRouter()
 
 @router.get("/users", response_model=EnvelopePaginated)
@@ -70,15 +73,29 @@ def delete_user_account(
 def get_projects(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
+    user_id: int = Query(None, ge=1),
+    q: str = Query(None, max_length=100),
     db: Session = Depends(get_db),
     current_admin: User = Depends(get_current_admin)
 ):
-    data = admin_service.get_all_projects(db, page, page_size)
+    data = admin_service.get_all_projects(db, page, page_size, user_id, q)
     return {
         "success": True,
         "message": "Projects retrieved successfully",
         "data": data
     }
+
+@router.get("/projects/{project_id}", response_model=EnvelopeSingle)
+def get_project(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(get_current_admin)
+):
+    """Open a user's project read-only (to investigate a failed or wrong design)."""
+    data = admin_service.get_project_detail(db, project_id)
+    logger.info("Admin %s opened project #%s of user #%s", current_admin.id, project_id, data["user_id"])
+    return {"success": True, "message": "Project retrieved", "data": data}
+
 
 @router.get("/stats", response_model=EnvelopeSingle)
 def get_system_stats(

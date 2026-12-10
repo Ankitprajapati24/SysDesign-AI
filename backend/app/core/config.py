@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     # Password reset email (Brevo transactional API; Render's free plan blocks SMTP).
     # Without BREVO_API_KEY the reset link is only written to the server log.
     BREVO_API_KEY: Optional[str] = None
+    # Where new feedback/bug reports and failed generations are emailed (the owner).
+    # Empty = no notification emails.
+    ADMIN_NOTIFY_EMAIL: Optional[str] = None
     EMAIL_FROM: Optional[str] = None
     EMAIL_FROM_NAME: str = "ArcFlow"
     PASSWORD_RESET_MINUTES: int = 10

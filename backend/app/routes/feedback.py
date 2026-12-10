@@ -11,7 +11,7 @@ from backend.app.core.dependencies import get_current_admin, get_current_user, g
 from backend.app.db_models.user import User
 from backend.app.schemas.feedback import AdminReply, AdminUpdate, FeedbackCreate, MessageIn, RatingIn
 from backend.app.services import feedback_service as fb
-from backend.app.services.email import send_feedback_fixed, send_feedback_reply
+from backend.app.services.email import send_admin_alert, send_feedback_fixed, send_feedback_reply
 
 router = APIRouter()
 
@@ -39,6 +39,8 @@ def _save(request, body, background, db, user, files=()):
         fb.add_attachment(db, report, kind, mime, data, duration)
     if report.occurrences == 1:
         background.add_task(fb.lookup_location, report.id, report.ip)
+    if body.source == "user":  # people writing to us: always tell the owner
+        background.add_task(send_admin_alert, *fb.admin_alert_for(report, user, files))
     return {"id": report.id, "message": "Thanks! Your report was sent to the ArcFlow team."}
 
 
