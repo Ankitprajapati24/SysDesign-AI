@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Index, Text
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Index, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 from backend.app.core.database import Base
 
@@ -82,3 +82,20 @@ class UsageEvent(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     __table_args__ = (Index("ix_usage_events_user_created", "user_id", "created_at"),)
+
+
+class OAuthAccount(Base):
+    """A sign-in provider linked to a user ("Continue with Google").
+    `subject` is the provider's permanent user id (Google's `sub` claim), which
+    never changes even if the person changes their Google email. Kept out of
+    `users` so production needs no ALTER TABLE."""
+    __tablename__ = "oauth_accounts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider = Column(String(20), nullable=False)
+    subject = Column(String(255), nullable=False)
+    email = Column(String, nullable=True)  # the provider's email when linked, for support
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    __table_args__ = (UniqueConstraint("provider", "subject", name="uq_oauth_provider_subject"),)

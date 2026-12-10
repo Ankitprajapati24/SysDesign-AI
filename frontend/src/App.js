@@ -24,6 +24,7 @@ import ArtifactLoading from "./components/ArtifactLoading";
 import Logo from "./components/Logo";
 import ProductTour, { FIRST_TOUR, DESIGN_TIPS } from "./components/ProductTour";
 import ThemeToggle from "./components/ThemeToggle";
+import GoogleButton from "./components/GoogleButton";
 import "./App.css";
 
 const AUTH_PATHS = {
@@ -1649,8 +1650,19 @@ function App() {
             </div>
             <div className="modal-body">
               <p style={{ fontSize: '13px', color: 'var(--text-sec)', marginBottom: '15px' }}>
-                Generating designs needs a free account. Enter your email and a password; anything you set up as a guest is kept.
+                Generating designs needs a free account. Continue with Google, or enter your email and a password. What you typed is kept.
               </p>
+              <GoogleButton
+                colorMode={colorMode}
+                text="signup_with"
+                onSuccess={(access, me, refresh, opts) => {
+                  setIsConvertModalOpen(false);
+                  setConvertError("");
+                  handleAuthSuccess(access, me, refresh, { ...opts, goTo: window.location.pathname });
+                }}
+                onError={setConvertError}
+              />
+              <div className="modal-or google-or">or with email</div>
               <form onSubmit={handleConvertGuestSubmit}>
                 <div className="auth-input-group" style={{ marginBottom: '12px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   <label className="auth-input-label" style={{ fontSize: '12px', color: 'var(--text-main)' }} htmlFor="convert-email">Email</label>

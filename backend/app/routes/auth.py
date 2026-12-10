@@ -7,9 +7,9 @@ from backend.app.core.dependencies import get_current_user
 from backend.app.core.config import settings
 from backend.app.core import rate_limit
 from backend.app.schemas.auth import (
-    ForgotPasswordRequest, ResetPasswordRequest, Token, VerifyEmailRequest, VerifyResetCodeRequest, TokenRefreshRequest, UserCreate, UserLogin, UserOut,
+    ForgotPasswordRequest, GoogleLoginRequest, GoogleLoginResponse, ResetPasswordRequest, Token, VerifyEmailRequest, VerifyResetCodeRequest, TokenRefreshRequest, UserCreate, UserLogin, UserOut,
 )
-from backend.app.services import account, email_verification, limits
+from backend.app.services import account, email_verification, google_auth, limits
 from backend.app.services.email_check import check_real_email
 from backend.app.services.auth_service import (
     authenticate_user, create_guest_user, create_password_reset, find_resettable_user, verify_reset_code, create_user_tokens, refresh_user_token,
@@ -103,6 +103,30 @@ def login(request: Request, response: Response, user_in: UserLogin, db: Session 
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database error occurred during login"
         )
+
+@router.get("/google/config")
+def google_config():
+    """The public Client ID for Google's button; null when Google sign-in is off."""
+    return {"client_id": settings.GOOGLE_CLIENT_ID or None}
+
+
+@router.post("/google", response_model=GoogleLoginResponse)
+def login_with_google(request: Request, response: Response, body: GoogleLoginRequest, db: Session = Depends(get_db)):
+    """Sign in or sign up with a Google ID token (OpenID Connect)."""
+    rate_limit.enforce(
+        f"google:{rate_limit.client_ip(request)}", settings.LOGIN_ATTEMPTS_PER_15_MIN * 2, 900,
+        "Too many sign-in attempts. Please wait a few minutes and try again.",
+    )
+    claims = google_auth.verify_id_token(body.credential)
+    try:
+        user, created = google_auth.sign_in(db, claims)
+        tokens = create_user_tokens(db, user.id)
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Database error occurred during Google sign-in")
+    set_auth_cookies(response, request, tokens)
+    return GoogleLoginResponse(**tokens.model_dump(), new_account=created)
+
 
 @router.post("/refresh", response_model=Token)
 def refresh(
