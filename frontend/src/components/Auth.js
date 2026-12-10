@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { API_BASE } from '../config';
 import Logo from './Logo';
+import ThemeToggle from './ThemeToggle';
 import PasswordInput from './PasswordInput';
 
 export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChange, onGoBack, colorMode, onToggleTheme, onGuestLogin }) {
@@ -231,24 +232,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
           zIndex: 10, 
         }}
       >
-        <div className="mode-toggle">
-          <button
-            type="button"
-            className={`mode-btn ${colorMode === 'dark' ? 'active' : ''}`}
-            onClick={() => colorMode !== 'dark' && onToggleTheme()}
-            title="Dark mode"
-          >
-            Dark
-          </button>
-          <button
-            type="button"
-            className={`mode-btn ${colorMode === 'light' ? 'active' : ''}`}
-            onClick={() => colorMode !== 'light' && onToggleTheme()}
-            title="Light mode"
-          >
-            Light
-          </button>
-        </div>
+        <ThemeToggle colorMode={colorMode} onToggle={onToggleTheme} />
       </div>
 
       <div className="auth-card">

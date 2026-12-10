@@ -93,6 +93,25 @@ def _feedback_email(to: str, subject: str, intro: str, body: str, outro: str) ->
     return send_email(to, subject, html, text)
 
 
+def send_admin_alert(subject: str, lines: list) -> bool:
+    """Tell the owner (ADMIN_NOTIFY_EMAIL) about a new report or a failed generation.
+    No links (Brevo's click tracking breaks them): the email says where to look."""
+    import html as _html
+    to = settings.ADMIN_NOTIFY_EMAIL
+    if not to:
+        return False
+    text = "\n".join(lines) + "\n\nOpen ArcFlow → Admin Panel → Feedback & errors to see it."
+    if not email_configured():
+        logger.warning("Admin alert (email not configured): %s | %s", subject, text[:300])
+        return True
+    rows = "".join(f"<p style='margin:4px 0'>{_html.escape(l)}</p>" for l in lines)
+    html = f"""<div style="font-family:Arial,sans-serif;font-size:15px;color:#222">
+<div style="border-left:3px solid #cc2900;padding:8px 14px;margin:0 0 14px;background:#fafafa">{rows}</div>
+<p style="color:#555">Open ArcFlow → Admin Panel → Feedback &amp; errors to see it.</p>
+</div>"""
+    return send_email(to, subject, html, text)
+
+
 # Plain-text instructions instead of links: Brevo's click tracking breaks links.
 def send_feedback_reply(to: str, report_id: int, body: str) -> bool:
     return _feedback_email(

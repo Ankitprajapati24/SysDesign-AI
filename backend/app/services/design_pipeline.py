@@ -25,9 +25,10 @@ DEFAULT_OPTIONS = GenerationOptions()
 
 
 class GenerationFailed(Exception):
-    def __init__(self, quota: bool):
+    def __init__(self, quota: bool, errors: Optional[List[str]] = None):
         super().__init__("all providers failed")
         self.quota = quota
+        self.errors = errors or []  # one message per failed attempt, for the admin's error report
 
 
 class GenerationResult:
@@ -120,7 +121,7 @@ def run_llm(build_prompt: Callable[[str], str], options: GenerationOptions = DEF
                     break
                 previous_error = msg[:400]
     logger.error("All providers failed: " + " | ".join(m[:200] for m in errors))
-    raise GenerationFailed(quota=bool(errors) and all(_is_quota_error(e) for e in errors))
+    raise GenerationFailed(quota=bool(errors) and all(_is_quota_error(e) for e in errors), errors=errors)
 
 
 # ── Persistence ─────────────────────────────────────────────────────────────

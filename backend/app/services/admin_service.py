@@ -1,4 +1,5 @@
 from fastapi import HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 from datetime import datetime, timedelta, timezone
 from backend.app.db_models.user import User
@@ -151,9 +152,18 @@ def delete_user(db: Session, user_id: int, current_admin_id: int) -> None:
 def get_all_projects(
     db: Session,
     page: int = 1,
-    page_size: int = 20
+    page_size: int = 20,
+    user_id: int = None,
+    q: str = None,
 ) -> dict:
     query = db.query(Project)
+    if user_id:
+        query = query.filter(Project.user_id == user_id)
+    if q:
+        like = f"%{q.lower()}%"
+        query = query.outerjoin(User, Project.user_id == User.id).filter(
+            func.lower(Project.title).like(like) | func.lower(func.coalesce(Project.description, "")).like(like)
+            | func.lower(User.email).like(like))
     total = query.count()
     
     projects = query.options(joinedload(Project.owner)) \
@@ -213,4 +223,22 @@ def get_stats(db: Session) -> dict:
         "generations_today": generations_today,
         "generations_this_week": generations_week,
         "new_users_this_week": new_users_week
+    }
+
+
+def get_project_detail(db: Session, project_id: int) -> dict:
+    """One user's project, read-only, for the admin to check a problem: what the user
+    asked, the conversation, and every generated document. The access is logged."""
+    from backend.app.db_models.project import ChatMessage
+    from backend.app.services.design_pipeline import load_artifacts
+    p = db.query(Project).options(joinedload(Project.owner)).filter(Project.id == project_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    chat = db.query(ChatMessage).filter(ChatMessage.project_id == p.id).order_by(ChatMessage.id).all()
+    return {
+        "id": p.id, "title": p.title, "description": p.description,
+        "owner_email": p.owner.email if p.owner else "", "user_id": p.user_id,
+        "created_at": p.created_at, "updated_at": p.updated_at,
+        "chat": [{"role": m.role, "content": m.content, "intent": m.intent, "created_at": m.created_at} for m in chat],
+        "artifacts": load_artifacts(p),
     }

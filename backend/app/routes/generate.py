@@ -20,6 +20,7 @@ from backend.app.services.project_service import get_project
 from backend.app.services.prompt_builder import build_edit_prompt, build_main_prompt
 from backend.app.services import workspace_service as ws_service
 from backend.app.services import generation_options
+from backend.app.services import feedback_service as fb
 
 logger = logging.getLogger("designdoc")
 router = APIRouter()
@@ -38,10 +39,12 @@ def _enforce_generation_limits(request: Request, user: User) -> None:
     )
 
 
-def _run(build_prompt, options) -> pipeline.GenerationResult:
+def _run(build_prompt, options, request: Request = None, user: User = None, action: str = "", text: str = "") -> pipeline.GenerationResult:
     try:
         return pipeline.run_llm(build_prompt, options)
     except pipeline.GenerationFailed as e:
+        if request is not None and user is not None:
+            fb.report_ai_failure(request, user, action, text, e.errors, e.quota)
         if e.quota:
             raise HTTPException(
                 status_code=503,
@@ -77,7 +80,8 @@ def generate_artifacts(
     # Check the workspace before the (slow, limited) AI call, not after.
     workspace = ws_service.resolve(db, current_user, project.workspace_id)
     options = project.options
-    result = _run(lambda err: build_main_prompt(project.description, err, options), options)
+    result = _run(lambda err: build_main_prompt(project.description, err, options), options,
+                  request, current_user, "generation", project.description)
     limits.record_ai(db, current_user, "generate")
     try:
         saved, version = pipeline.create_project(db, current_user.id, project.description, result)
@@ -120,7 +124,8 @@ def edit_project(
         # Defaults left out to keep the prompt small (free-tier token limits).
         snapshot = {"model": old_model.model_dump(exclude_defaults=True)}
         snapshot.update({k: current.get(k, "") for k in options.ai_diagrams()})
-        result = _run(lambda err: build_edit_prompt(snapshot, body.instruction, err, options), options)
+        result = _run(lambda err: build_edit_prompt(snapshot, body.instruction, err, options), options,
+                      request, current_user, "edit", f"Project #{project.id}: {body.instruction}")
         changes = diff_models(old_model, result.model)
     else:
         # Project created before the design model existed: rebuild it from
@@ -130,7 +135,8 @@ def edit_project(
             f"{project.description or project.title}\n\nExisting requirements (SRS JSON):\n{srs}"
             f"\n\nAlso apply this change:\n{body.instruction}"
         )
-        result = _run(lambda err: build_main_prompt(description, err, options), options)
+        result = _run(lambda err: build_main_prompt(description, err, options), options,
+                      request, current_user, "edit", f"Project #{project.id}: {body.instruction}")
         changes = ["Rebuilt this project with the new editable design model"]
 
     limits.record_ai(db, current_user, "edit")

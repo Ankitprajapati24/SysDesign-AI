@@ -118,7 +118,7 @@ const FAQ = {
     ['Which diagram notations are used?', "UML 2.5 for class, use case, sequence and activity diagrams; Gane–Sarson for DFDs; Crow's-foot for the ER diagram; PostgreSQL-style SQL."],
   ],
   'Privacy & data': [
-    ['Is my project private?', 'Yes. Only you can see your projects, unless you create a read-only share link.'],
+    ['Is my project private?', 'Other users can\'t see your projects unless you create a read-only share link. The ArchFlow team may open a project only to fix a problem with it, for example when a generation fails.'],
     ['Which AI is used?', 'Your description is sent to Google Gemini (with Groq as a backup) to generate the design. Do not include passwords or personal data in descriptions.'],
   ],
   'Account & limits': [

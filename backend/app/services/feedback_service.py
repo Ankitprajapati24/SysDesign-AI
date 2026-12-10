@@ -5,6 +5,7 @@ import ipaddress
 import json
 import logging
 import re
+import threading
 import urllib.request
 from datetime import datetime
 from typing import Optional
@@ -107,6 +108,66 @@ def record_server_error(method: str, path: str, error: str, details: str, ip: st
         logger.exception("Could not record server error")
     finally:
         db.close()
+
+
+KIND_NAMES = {"bug": "Bug report", "idea": "Idea", "question": "Question", "praise": "Praise"}
+
+
+def admin_alert_for(report: FeedbackReport, user: Optional[User], files=()) -> tuple:
+    """(subject, lines) for the owner's email about a new user report."""
+    kind = KIND_NAMES.get(report.kind, "Report")
+    who = user.email if user and user.role != "guest" else (report.contact_email or "a visitor (no email given)")
+    attached = [("voice note" if f[0] == "voice" else "screenshot") for f in files]
+    lines = [f"{kind} #{report.id} from {who}"]
+    if report.message:
+        lines.append(f"Message: {report.message[:600]}")
+    if attached:
+        lines.append("Attached: " + " and ".join(attached))
+    if report.page:
+        lines.append(f"Page: {report.page}")
+    return (f"ArcFlow: new {kind.lower()} #{report.id}", lines)
+
+
+def record_generation_failure(user: User, action: str, request_text: str, errors: list,
+                              quota: bool, ip: str, user_agent: str) -> Optional[int]:
+    """A generate/edit that the AI could not complete: saved as a server error report
+    (one row per failure, not grouped) so the admin sees who, what they asked and why.
+    Uses its own session and never raises. Returns the report id."""
+    db = SessionLocal()
+    try:
+        reason = "AI providers at capacity (quota)" if quota else "AI returned an unusable design"
+        details = f"User's request ({action}):\n{request_text}\n\nProvider errors:\n" + \
+            "\n".join(f"- {e[:600]}" for e in errors)
+        row = FeedbackReport(
+            user_id=user.id, source="server", kind="error",
+            page="/app", action=f"{action} failed"[:300],
+            error_message=redact(f"Generation failed: {reason}")[:2000],
+            error_details=redact(details)[-8000:],
+            ip=(ip or "")[:64] or None, user_agent=(user_agent or "")[:400] or None,
+        )
+        db.add(row)
+        db.commit()
+        return row.id
+    except Exception:
+        logger.exception("Could not record generation failure")
+        return None
+    finally:
+        db.close()
+
+
+def report_ai_failure(request, user: User, action: str, text: str, errors: list, quota: bool) -> None:
+    """A generation, edit or chat the AI couldn't complete: save it for the admin inbox and
+    email the owner, at most once every 30 minutes (so an AI outage sends one email, not
+    hundreds; every failure is still saved). Never raises."""
+    from backend.app.core import rate_limit
+    from backend.app.services.email import send_admin_alert
+    rid = record_generation_failure(user, action, text, errors, quota,
+                                    rate_limit.client_ip(request), request.headers.get("user-agent", ""))
+    if rid and rate_limit.allow("admin-alert:ai-failure", 1, 1800):
+        lines = [f"A {action} failed (report #{rid}).", f"User: {user.email}",
+                 f"Reason: {'AI providers at capacity' if quota else 'the AI returned an unusable answer'}",
+                 f"What they asked: {text[:300]}"]
+        threading.Thread(target=send_admin_alert, args=(f"ArcFlow: a {action} failed", lines), daemon=True).start()
 
 
 def lookup_location(report_id: int, ip: Optional[str]) -> None:

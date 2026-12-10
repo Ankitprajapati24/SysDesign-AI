@@ -10,7 +10,7 @@ const STATUSES = [
   { id: 'closed', label: 'Closed' },
 ];
 const KIND_LABEL = { bug: '🐞 Bug', idea: '💡 Idea', question: '❓ Question', praise: '👍 Praise', error: '⚠️ Error' };
-const SOURCE_LABEL = { user: 'User report', auto: 'Browser error (auto)', server: 'Server crash (auto)' };
+const SOURCE_LABEL = { user: 'User report', auto: 'Browser error (auto)', server: 'Server or AI error (auto)' };
 
 async function call(path, method = 'GET', body) {
   const res = await apiFetch(`${API_BASE}/api/feedback/admin${path}`, {

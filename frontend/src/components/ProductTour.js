@@ -1,51 +1,54 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './ProductTour.css';
 
-// First-run product tour ("onboarding walkthrough" / "coach marks").
-// Each step highlights one part of the app with a spotlight and explains it.
+// Onboarding, following common product-tour guidance (Appcues, Chameleon, NN/g):
+// - the first tour is SHORT (4 steps) and has ONE goal: the user's first design,
+//   so it ends with an action ("Use this example"), not more reading;
+// - tips about refining and exporting wait until there is a design to refine
+//   ("contextual help": shown when it becomes useful, not up front);
+// - every tour can be skipped, shows progress, and can be replayed from the sidebar.
 // Steps whose part is not on screen (e.g. a hidden panel on phones) are shown
 // as a centred card instead, so the tour never points at nothing.
-export const TOUR_STEPS = [
+export const FIRST_TOUR = [
   {
     target: null,
     title: 'Welcome to ArchFlow 👋',
-    text: 'Describe a software system in plain words and ArchFlow designs it: requirements (SRS), UML and data-flow diagrams, the database and the architecture. This quick tour shows where everything is.',
-    theme: true,
+    text: 'Describe a software system in plain words and get a complete design: requirements (SRS), UML and data-flow diagrams, the database and the architecture. Let\'s make your first one. It takes about a minute.',
   },
   {
     target: '.chat-input-box',
-    title: 'Describe your system',
-    text: 'Write one or two sentences about what you want to build, e.g. "A college library where students borrow books and get email reminders". Press Enter to generate.',
+    title: 'Start with one or two sentences',
+    text: 'Say what the system does and who uses it. For example: a college library where students borrow books, librarians manage fines, and reminders go out by email.',
+    action: { id: 'example', label: 'Use this example' },
   },
   {
     target: '.gen-options',
-    title: 'Choose what to generate',
-    text: 'Pick the documents and diagrams you need, the DFD levels (0, 1, 2) and the SRS standard (IEEE 29148, IEEE 830 or Agile stories).',
+    title: 'Pick what you need',
+    text: 'Everything is included by default. Open this to choose the documents and diagrams, the DFD levels (0, 1, 2) and the SRS standard.',
   },
   {
     target: '.artifacts-panel',
     title: 'Your design appears here',
-    text: 'The SRS, diagrams, SQL schema and architecture open here as tabs. Everything comes from one design, so names match across documents.',
+    text: 'The SRS, diagrams, database and architecture open here as tabs. They all come from one design, so names always match.',
   },
+];
+
+// Shown once, right after the first design appears.
+export const DESIGN_TIPS = [
   {
-    target: '.messages',
-    title: 'Refine it in chat',
-    text: 'After generating, keep chatting: "add a wallet for refunds" updates every document together, and "why did you choose PostgreSQL?" gets an answer.',
+    target: '.chat-input-box',
+    title: 'Change it by chatting',
+    text: 'Type "add a wallet for refunds" and every document updates together. You can also ask questions like "why PostgreSQL?"',
   },
   {
     target: '.artifacts-header-actions',
-    title: 'Export and share',
+    title: 'Export or share',
     text: 'Download an editable Word file, a PDF or HTML, or share a read-only link with your guide or team.',
   },
   {
-    target: '.ws-switcher',
-    title: 'Projects and workspaces',
-    text: 'Your projects are listed in the sidebar. Use workspaces to keep separate groups of projects, like college and personal.',
-  },
-  {
     target: '.sidebar-feedback-btn',
-    title: 'Tell us what you think',
-    text: 'Stuck, found a bug or have an idea? Send feedback here. A voice note in any language is often the easiest way to explain.',
+    title: 'Something off? Tell us',
+    text: 'Send feedback from here. A voice note in any language is the easiest way to explain.',
   },
 ];
 
@@ -58,6 +61,14 @@ function visibleRect(selector) {
   const r = el.getBoundingClientRect();
   if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.right < 0 || r.top > window.innerHeight || r.left > window.innerWidth) return null;
   return { top: r.top - PAD, left: r.left - PAD, width: r.width + PAD * 2, height: r.height + PAD * 2 };
+}
+
+// A full-screen polygon with a rectangular hole: the outer square goes clockwise, the
+// hole counter-clockwise, so with the even-odd rule the hole stays clear.
+function holePath(r) {
+  if (!r) return 'none';
+  const x1 = r.left, y1 = r.top, x2 = r.left + r.width, y2 = r.top + r.height;
+  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${x1}px ${y1}px, ${x1}px ${y2}px, ${x2}px ${y2}px, ${x2}px ${y1}px, ${x1}px ${y1}px)`;
 }
 
 // Put the card next to the spotlight: below if there is room, else above, else beside, else centred.
@@ -74,7 +85,7 @@ function cardPosition(rect, card) {
   return { top: Math.max(12, (vh - h) / 2), left: Math.max(12, (vw - w) / 2) };
 }
 
-export default function ProductTour({ steps = TOUR_STEPS, colorMode, onSetTheme, onClose }) {
+export default function ProductTour({ steps = FIRST_TOUR, onClose, onAction, finishLabel = 'Done', onFinish }) {
   const [i, setI] = useState(0);
   const [rect, setRect] = useState(null);
   const [pos, setPos] = useState({ top: -9999, left: -9999 });
@@ -99,7 +110,8 @@ export default function ProductTour({ steps = TOUR_STEPS, colorMode, onSetTheme,
   }, [measure]);
   useEffect(() => { nextRef.current?.focus(); }, [i]);
 
-  const next = useCallback(() => (last ? onClose() : setI((n) => n + 1)), [last, onClose]);
+  const finish = useCallback(() => (onFinish ? onFinish() : onClose()), [onFinish, onClose]);
+  const next = useCallback(() => (last ? finish() : setI((n) => n + 1)), [last, finish]);
   const back = useCallback(() => setI((n) => Math.max(0, n - 1)), []);
   useEffect(() => {
     const onKey = (e) => {
@@ -114,21 +126,19 @@ export default function ProductTour({ steps = TOUR_STEPS, colorMode, onSetTheme,
   return (
     <div className="tour-layer" aria-live="polite">
       {/* Clicks on the dimmed page are swallowed, so the tour can't be lost by accident */}
-      <div className="tour-block" onClick={(e) => e.stopPropagation()} />
+      {/* The dim layer has a hole cut where the highlighted part is (clip-path, even-odd). */}
+      <div className="tour-block" onClick={(e) => e.stopPropagation()} style={{ clipPath: holePath(rect) }} />
       <div className={`tour-spot ${rect ? '' : 'none'}`}
         style={rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : undefined} />
       <div ref={cardRef} key={i} className={`tour-card ${pos.top < -1000 ? 'measuring' : ''}`} role="dialog" aria-modal="true" aria-labelledby="tour-title"
         style={{ top: pos.top, left: pos.left }}>
-        <div className="tour-count">Step {i + 1} of {steps.length}</div>
+        <div className="tour-count">{i + 1} of {steps.length}</div>
         <h3 id="tour-title">{step.title}</h3>
         <p>{step.text}</p>
-        {step.theme && (
-          <div className="tour-theme">
-            <span>{colorMode === 'dark' ? 'Prefer a light screen?' : 'Prefer a dark screen?'}</span>
-            <button type="button" onClick={() => onSetTheme(colorMode === 'dark' ? 'light' : 'dark')}>
-              Switch to {colorMode === 'dark' ? 'light' : 'dark'} mode
-            </button>
-          </div>
+        {step.action && onAction && (
+          <button type="button" className="tour-action" onClick={() => { onAction(step.action.id); next(); }}>
+            {step.action.label} →
+          </button>
         )}
         <div className="tour-dots" aria-hidden="true">
           {steps.map((_, n) => <span key={n} className={n === i ? 'on' : ''} />)}
@@ -137,7 +147,7 @@ export default function ProductTour({ steps = TOUR_STEPS, colorMode, onSetTheme,
           <button type="button" className="tour-skip" onClick={onClose}>{last ? 'Close' : 'Skip tour'}</button>
           <div>
             {i > 0 && <button type="button" className="tour-back" onClick={back}>Back</button>}
-            <button type="button" ref={nextRef} className="tour-next" onClick={next}>{last ? 'Start designing' : 'Next'}</button>
+            <button type="button" ref={nextRef} className="tour-next" onClick={next}>{last ? finishLabel : 'Next'}</button>
           </div>
         </div>
       </div>

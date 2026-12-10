@@ -9,6 +9,7 @@ from backend.app.core.database import get_db
 from backend.app.core.dependencies import get_current_user
 from backend.app.db_models.project import ChatMessage
 from backend.app.db_models.user import User
+from backend.app.services import feedback_service as fb
 from backend.app.services import chat_service, design_pipeline, limits
 from backend.app.services.project_service import get_project
 
@@ -53,7 +54,10 @@ def chat(request: Request, body: ChatIn, db: Session = Depends(get_db), user: Us
 
     try:
         result = chat_service.chat(message, history, summary)
-    except chat_service.ChatFailed:
+    except chat_service.ChatFailed as e:
+        errors = [m for m in str(e).split(" | ") if m]
+        quota = bool(errors) and all(design_pipeline._is_quota_error(m) for m in errors)
+        fb.report_ai_failure(request, user, "chat", (f"Project #{project.id}: " if project else "") + message, errors, quota)
         raise HTTPException(status_code=503, detail="The assistant is busy right now. Please try again in a moment.")
     limits.record_ai(db, user, "chat")
 
