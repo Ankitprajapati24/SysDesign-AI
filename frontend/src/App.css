@@ -2813,3 +2813,94 @@ body.dark .mono-label { color: #8a8a8a; }
   .gen-pipeline { flex-wrap: wrap; }
   .gen-pipeline-label { display: none; }
 }
+
+/* ============================================================
+   Layout controls: folded sidebar rail, hide/show documents, focus mode
+   ============================================================ */
+.af-icon { display: block; flex-shrink: 0; }
+
+/* Tooltips on icon buttons: a small monospace label (from data-tip) */
+[data-tip] { position: relative; }
+@media (hover: hover) {
+  [data-tip]:hover::after, [data-tip]:focus-visible::after {
+    content: attr(data-tip); position: absolute; z-index: 3000; pointer-events: none; white-space: nowrap;
+    font: 500 10.5px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .04em;
+    color: #fff; background: #111; border: 1px solid #333; border-radius: 6px; padding: 6px 8px;
+    top: 50%; transform: translateY(-50%); left: calc(100% + 10px);
+  }
+  .artifacts-header [data-tip]:hover::after, .artifacts-header [data-tip]:focus-visible::after,
+  .chat-header [data-tip]:hover::after, .chat-header [data-tip]:focus-visible::after {
+    left: auto; right: 0; top: calc(100% + 8px); transform: none;
+  }
+  .sidebar-collapse-btn[data-tip]:hover::after { left: auto; right: 0; top: calc(100% + 8px); transform: none; }
+}
+
+/* Folded sidebar = icon rail */
+.sidebar-rail {
+  width: 56px; min-width: 56px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 10px 0; background: var(--sidebar); border-right: 1px solid var(--sidebar-border);
+}
+.rail-logo { border: 0; background: none; padding: 2px; margin-bottom: 4px; cursor: pointer; border-radius: 9px; }
+.rail-btn {
+  width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 9px;
+  border: 0; background: none; color: var(--text-sec); cursor: pointer; transition: background .15s, color .15s;
+}
+.rail-btn:hover { background: var(--surface2); color: var(--text); }
+.rail-btn:focus-visible, .rail-logo:focus-visible, .panel-ctrl:focus-visible, .show-design-pill:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.rail-new { background: var(--accent); color: #fff; }
+.rail-new:hover { background: var(--accent-hover); color: #fff; }
+.rail-sep { width: 22px; height: 1px; background: var(--border); margin: 4px 0; }
+.rail-ws-badge {
+  width: 26px; height: 26px; border-radius: 7px; display: flex; align-items: center; justify-content: center;
+  background: var(--accent-light); color: var(--accent); font-weight: 700; font-size: 12.5px; border: 1px solid var(--border2);
+}
+.rail-bottom { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.rail-dot { position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.rail-avatar .user-avatar { width: 28px; height: 28px; }
+.sidebar-collapse-btn { padding: 5px; }
+
+/* Project search in the sidebar */
+.sidebar-search {
+  display: flex; align-items: center; gap: 6px; margin: 0 10px 6px; padding: 5px 8px; border-radius: 8px;
+  border: 1px solid var(--border); color: var(--text-ter); background: var(--surface);
+}
+.sidebar-search:focus-within { border-color: var(--accent); }
+.sidebar-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 12.5px; }
+.sidebar-search kbd {
+  font: 500 9.5px ui-monospace, Menlo, monospace; color: var(--text-ter); border: 1px solid var(--border2);
+  border-radius: 4px; padding: 1px 4px;
+}
+
+/* Documents panel controls */
+.panel-ctrl-sep { width: 1px; height: 18px; background: var(--border2); margin: 0 2px; }
+.panel-ctrl {
+  width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px;
+  border: 1px solid transparent; background: none; color: var(--text-sec); cursor: pointer;
+}
+.panel-ctrl:hover { background: var(--surface2); color: var(--text); border-color: var(--border); }
+.panel-ctrl[aria-pressed="true"] { color: var(--accent); background: var(--accent-light); }
+.show-design-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--accent); background: var(--accent-light); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600;
+}
+.show-design-pill:hover { background: var(--accent); color: #fff; }
+
+@media (min-width: 769px) {
+  /* Hidden panel: the chat takes the full width */
+  .dashboard-container.panel-hidden .artifacts-panel,
+  .dashboard-container.panel-hidden .panel-resize-handle { display: none !important; }
+  /* Focus mode: the documents fill the screen; the chat folds away */
+  .dashboard-container.focus-mode .chat-area,
+  .dashboard-container.focus-mode .panel-resize-handle { display: none !important; }
+  .dashboard-container.focus-mode .artifacts-panel {
+    flex: 1 !important; width: auto !important; min-width: 0 !important; max-width: none !important; border-left: 0;
+  }
+}
+@media (max-width: 768px) {
+  .panel-ctrl, .panel-ctrl-sep, .show-design-pill { display: none !important; }
+}
+@media (max-width: 768px) {
+  .sidebar-rail { display: none; } /* phones use the slide-in menu */
+}
