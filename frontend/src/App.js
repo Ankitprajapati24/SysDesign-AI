@@ -3,6 +3,7 @@ import { API_BASE } from "./config";
 import { copyToClipboard } from "./utils/clipboard";
 import { exportDocument, FORMATS } from "./utils/exportDocument";
 import GenerateOptions, { DEFAULT_OPTIONS } from "./components/GenerateOptions";
+import { designDiff, hasChanges } from "./utils/designDiff";
 import ChatText from "./components/ChatText";
 import Deck from "./components/Deck";
 import Auth from "./components/Auth";
@@ -35,6 +36,32 @@ const AUTH_PATHS = {
   "/reset-password": "forgot", // old emailed links land on the code form
 };
 const MODE_PATHS = { login: "/login", register: "/signup", forgot: "/forgot-password" };
+
+// Starter templates on the empty workspace; each has a tiny diagram thumbnail.
+const TEMPLATES = [
+  { title: "E-commerce", text: "Online store with products, cart, orders, and payment flow", thumb: "chain",
+    prompt: "E-commerce Store: Online store with products, cart, orders, and payment flow" },
+  { title: "Social app", text: "User profiles, posts, comments, likes, and following system", thumb: "graph",
+    prompt: "Social Networking App: User profiles, posts, comments, likes, and following system" },
+  { title: "Booking system", text: "Appointments, availability calendar, reminders, and notifications", thumb: "flow",
+    prompt: "Booking System: Appointments, availability calendar, reminders, and notifications" },
+  { title: "SaaS dashboard", text: "Teams, roles, subscription plans, usage tracking, and billing", thumb: "layers",
+    prompt: "SaaS Dashboard: Teams, roles, subscription plans, usage tracking, and billing" },
+];
+
+// A small diagram sketch (boxes and connectors) drawn like the documents ArchFlow makes.
+function TemplateThumb({ kind }) {
+  const box = (x, y, w = 18, h = 11) => <rect x={x} y={y} width={w} height={h} rx="2.5" />;
+  const shapes = {
+    chain: <>{box(4, 12)}{box(31, 12)}{box(58, 12)}<path d="M22 17.5h9M49 17.5h9" /></>,
+    graph: <>{box(31, 3)}{box(6, 22)}{box(56, 22)}<path d="M40 14L15 22M40 14l25 8" /></>,
+    flow: <>{box(4, 4)}{box(31, 12)}{box(58, 20)}<path d="M22 9.5h4v8h5M49 17.5h4v8h5" /></>,
+    layers: <>{box(10, 3, 56, 8)}{box(10, 14, 56, 8)}{box(10, 25, 56, 8)}</>,
+  };
+  return (
+    <svg className="template-thumb" viewBox="0 0 80 36" aria-hidden="true">{shapes[kind]}</svg>
+  );
+}
 
 function App() {
   // App views: 'loading' | 'landing' | 'auth' | 'workspace' | 'admin' | 'share'
@@ -94,6 +121,7 @@ function App() {
   // between accounts); reset to the defaults on sign-out.
   const [chatSide, setChatSide] = useState("left");
   const [defaultTab, setDefaultTab] = useState("srs");
+  const [docNav, setDocNav] = useState("tabs"); // document list: "tabs" on top or a "side" list
   const chatSideRef = useRef(chatSide);
   const defaultTabRef = useRef(defaultTab);
   const panelRef = useRef(null);
@@ -154,11 +182,11 @@ function App() {
       apiFetch(`${API_BASE}/api/account/preferences`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_side: chatSide, default_tab: defaultTab }),
+        body: JSON.stringify({ chat_side: chatSide, default_tab: defaultTab, doc_nav: docNav }),
       }).catch(() => { });
     }, 600);
     return () => clearTimeout(t);
-  }, [chatSide, defaultTab]);
+  }, [chatSide, defaultTab, docNav]);
 
   // Auto-scroll messages
   useEffect(() => {
@@ -255,6 +283,7 @@ function App() {
     prefsLoaded.current = false;
     setChatSide("left");      // the next account starts from the defaults,
     setDefaultTab("srs");     // never from the previous user's choices
+    setDocNav("tabs");
     workspaceRef.current = null;
     setWorkspaces([]);
     setCurrentWorkspaceId(null);
@@ -455,6 +484,7 @@ function App() {
       prefsLoaded.current = false;
       setChatSide(p.chat_side || "left");
       setDefaultTab(p.default_tab || "srs");
+      setDocNav(p.doc_nav || "tabs");
       setUser(prev => {
         const merged = prev ? { ...prev, display_name: acc.display_name, email_verified: acc.email_verified } : prev;
         userRef.current = merged;
@@ -814,6 +844,8 @@ function App() {
       if (!res.ok || !result.success) {
         throw new Error(result.detail || "Update failed");
       }
+      const changes = designDiff(currentArtifacts, result.data);
+      const diff = hasChanges(changes) ? changes : null;
       setCurrentArtifacts(result.data);
       setIsSaved(true);
 
@@ -829,6 +861,7 @@ function App() {
           role: "assistant",
           text: lines.length ? lines.join("\n") : "Done. No structural changes were needed.",
           withChips: true,
+          diff,
           undoToVersion: result.version > 1 ? result.version - 1 : null
         }
       ]);
@@ -1192,6 +1225,7 @@ function App() {
         <AccountSettings
           user={user}
           chatSide={chatSide} setChatSide={setChatSide}
+          docNav={docNav} setDocNav={setDocNav}
           defaultTab={defaultTab} setDefaultTab={setDefaultTab}
           onResetPanelWidth={() => { localStorage.removeItem("panel-width"); setPanelWidth(480); }}
           onBack={() => navigate("/app")}
@@ -1253,6 +1287,7 @@ function App() {
 
       <Sidebar
         user={user}
+        usage={usage}
         projects={projects}
         currentProjectId={currentProjectId}
         onSelectProject={handleSelectProject}
@@ -1351,31 +1386,35 @@ function App() {
 
         <div className="messages">
           {messages.length === 0 ? (
-            <div className="welcome-state">
-              <div className="logo-animated" style={{ marginBottom: "16px" }}>
+            <div className="welcome-state blueprint">
+              <span className="mono-label">Design engine · ready</span>
+              <div className="logo-animated" style={{ margin: "8px 0 12px" }}>
                 <Logo size={48} animate="intro" />
               </div>
               <h2>ArchFlow System Design Workspace</h2>
               <p className="welcome-subtitle">
-                This is a specialized AI systems engineer. Describe your product concept, and it will automatically generate industry-standard SRS docs, UML architecture diagrams, and SQL database schemas.
+                Describe your product and get industry-standard SRS, UML and data-flow diagrams, the database
+                and the architecture, all from one design model.
               </p>
-              
+
               <div className="guidelines-container">
                 <div className="guideline-card dos-card">
                   <div className="guideline-card-header">
                     <span className="icon">✓</span>
-                    <h3>What to do / input</h3>
+                    <h3>What to write</h3>
                   </div>
                   <ul>
-                    <li>
-                      <strong>Describe your product specs:</strong> "E-commerce platform with stripe payment, shopping cart, and order tracking"
-                    </li>
-                    <li>
-                      <strong>Request specific architectures:</strong> "Create a real-time chat service using WebSockets and Redis"
-                    </li>
-                    <li>
-                      <strong>Ask for specific updates:</strong> "Add an order_status enum and coupon table to the SQL schema"
-                    </li>
+                    {[
+                      ["Describe your product", "E-commerce platform with Stripe payments, a shopping cart and order tracking"],
+                      ["Ask for an architecture", "A real-time chat service using WebSockets and Redis"],
+                      ["Ask for a change", "Add an order_status enum and a coupon table to the SQL schema"],
+                    ].map(([title, example]) => (
+                      <li key={title}>
+                        <strong>{title}</strong>
+                        <button type="button" className="example-code" onClick={() => { handleUseSuggestion(example); textareaRef.current?.focus(); }}
+                          title="Use this example">“{example}”</button>
+                      </li>
+                    ))}
                   </ul>
                 </div>
 
@@ -1386,29 +1425,23 @@ function App() {
                   </div>
                   <ul>
                     <li>
-                      <strong>General chatbot greetings:</strong> Do not just send "hi", "hello", or "hey" – the system needs a software context to generate design specifications.
+                      <strong>Plain greetings</strong>"hi", "hello" or "hey" gives the engine nothing to design. Describe a software system instead.
                     </li>
                     <li>
-                      <strong>Unrelated questions:</strong> Avoid generic chat or questions not related to software engineering or architecture designs.
+                      <strong>Unrelated questions</strong>Keep it to software design and architecture. General chat isn't answered here.
                     </li>
                   </ul>
                 </div>
               </div>
 
-              <h3 className="suggestions-title">Or start with a template:</h3>
+              <span className="mono-label suggestions-kicker">Or start from a template</span>
               <div className="suggestion-grid">
-                <div className="suggestion" onClick={() => handleUseSuggestion("E-commerce Store: Online store with products, cart, orders, and payment flow")}>
-                  <strong>E-commerce</strong>Online store with products, cart, orders, and payment flow
-                </div>
-                <div className="suggestion" onClick={() => handleUseSuggestion("Social Networking App: User profiles, posts, comments, likes, and following system")}>
-                  <strong>Social app</strong>User profiles, posts, comments, likes, and following system
-                </div>
-                <div className="suggestion" onClick={() => handleUseSuggestion("Booking System: Appointments, availability calendar, reminders, and notifications")}>
-                  <strong>Booking system</strong>Appointments, availability calendar, reminders, and notifications
-                </div>
-                <div className="suggestion" onClick={() => handleUseSuggestion("SaaS Dashboard: Teams, roles, subscription plans, usage tracking, and billing")}>
-                  <strong>SaaS dashboard</strong>Teams, roles, subscription plans, usage tracking, and billing
-                </div>
+                {TEMPLATES.map((t) => (
+                  <button type="button" key={t.title} className="suggestion" onClick={() => handleUseSuggestion(t.prompt)}>
+                    <TemplateThumb kind={t.thumb} />
+                    <strong>{t.title}</strong>{t.text}
+                  </button>
+                ))}
               </div>
             </div>
           ) : (
@@ -1433,6 +1466,18 @@ function App() {
                       {m.suggestions.map((s, i) => (
                         <button key={i} className="chat-suggestion" disabled={loading || chatThinking}
                           onClick={() => triggerGenerate(s)}>{s}</button>
+                      ))}
+                    </div>
+                  )}
+                  {m.diff && (
+                    <div className="diff-chips" aria-label="What changed">
+                      <span className="diff-title">What changed</span>
+                      {m.diff.added.map((n) => <span key={`a-${n}`} className="diff-chip add">+ {n}</span>)}
+                      {m.diff.removed.map((n) => <span key={`r-${n}`} className="diff-chip del">− {n}</span>)}
+                      {m.diff.more > 0 && <span className="diff-chip">+{m.diff.more} more</span>}
+                      {m.diff.docs.map((d) => (
+                        <button key={`d-${d.tab}`} type="button" className="diff-chip doc" title={`Open the updated ${d.label}`}
+                          onClick={() => { setActiveTab(d.tab); setMobileActiveView("artifacts"); }}>~ {d.label}</button>
                       ))}
                     </div>
                   )}
@@ -1597,16 +1642,17 @@ function App() {
             <p>Artifacts will appear here after you send a message.</p>
           </div>
         ) : (
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-            <div className="tab-bar">
+          <div className={`artifact-body doc-nav-${docNav}`}>
+            <div className="tab-bar" role="tablist" aria-label="Documents" aria-orientation={docNav === "side" ? "vertical" : "horizontal"}>
               {[
                 ["srs", "SRS"], ["architecture", "Architecture"], ["erd", "ERD"], ["class", "Class"],
                 ["usecase", "Use Case"], ["sequence", "Sequence"], ["activity", "Activity"],
                 ["flowchart", "Flowchart"], ["dfd", "DFD"], ["sql", "SQL"],
               ].filter(([tab]) => hasTab(currentArtifacts, tab)).map(([tab, label]) => (
-                <button key={tab} className={`tab-btn ${activeTab === tab ? "active" : ''}`} onClick={() => setActiveTab(tab)}>{label}</button>
+                <button key={tab} role="tab" aria-selected={activeTab === tab} className={`tab-btn ${activeTab === tab ? "active" : ''}`} onClick={() => setActiveTab(tab)}>{label}</button>
               ))}
             </div>
+            <div className="artifact-view">
             {activeTab === "dfd" && dfdLevels(currentArtifacts).length > 1 && (
               <div className="dfd-levels" role="tablist" aria-label="DFD level">
                 {dfdLevels(currentArtifacts).map((l) => (
@@ -1642,6 +1688,7 @@ function App() {
                 {activeTab === "sql" && <SQLView sql={currentArtifacts.sql_schema} />}
               </div>
             )}
+            </div>
           </div>
         )}
       </div>

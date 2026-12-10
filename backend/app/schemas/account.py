@@ -4,6 +4,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 ChatSide = Literal["left", "right"]
+DocNav = Literal["tabs", "side"]  # document list: tabs on top, or a list at the side
 DefaultTab = Literal["srs", "architecture", "erd", "class", "sequence", "flowchart", "usecase", "activity", "dfd", "sql"]
 
 
@@ -12,12 +13,14 @@ class Preferences(BaseModel):
     settings (old saved values for them are ignored)."""
     chat_side: ChatSide = "left"
     default_tab: DefaultTab = "srs"
+    doc_nav: DocNav = "tabs"
 
 
 class PreferencesUpdate(BaseModel):
     """Partial update: only the fields sent are changed."""
     chat_side: Optional[ChatSide] = None
     default_tab: Optional[DefaultTab] = None
+    doc_nav: Optional[DocNav] = None
 
 
 class ProfileUpdate(BaseModel):
