@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import Icon from './Icons';
 import Logo from './Logo';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
 
@@ -31,10 +32,20 @@ export default function Sidebar({
   onCloseSidebar,
   isCollapsed,
   onCollapse,
+  onExpand,
+  searchSignal = 0,
   onConvertGuest,
 }) {
   const [editingProjectId, setEditingProjectId] = useState(null);
   const [editTitle, setEditTitle] = useState('');
+  const [query, setQuery] = useState('');
+  const searchRef = useRef(null);
+  // "Search" from the rail or Ctrl+K: focus the project filter once the sidebar is open
+  useEffect(() => {
+    if (searchSignal) setTimeout(() => searchRef.current?.focus(), 60);
+  }, [searchSignal]);
+  const q = query.trim().toLowerCase();
+  const shown = q ? projects.filter((p) => (p.title || 'Untitled').toLowerCase().includes(q)) : projects;
 
   const getDisplayName = (email) => {
     if (!email) return 'User';
@@ -71,6 +82,43 @@ export default function Sidebar({
     if (onCloseSidebar) onCloseSidebar();
   };
 
+  const initial = (user?.display_name || getDisplayName(user?.email))[0]?.toUpperCase() || 'U';
+  const ws = workspaces.find((w) => w.id === currentWorkspaceId);
+
+  // Folded sidebar: a narrow rail of icons instead of disappearing completely.
+  if (isCollapsed && !mobileOpen) {
+    const Btn = ({ icon, label, onClick, className = '', children }) => (
+      <button type="button" className={`rail-btn ${className}`} onClick={onClick} aria-label={label} data-tip={label}>
+        {children || <Icon name={icon} />}
+      </button>
+    );
+    return (
+      <nav className="sidebar-rail" aria-label="Sidebar (folded)">
+        <button type="button" className="rail-logo" onClick={onExpand} aria-label="Open sidebar" data-tip="ArchFlow">
+          <Logo size={26} variant="tile" />
+        </button>
+        <Btn icon="sidebarExpand" label="Open sidebar · Ctrl B" onClick={onExpand} />
+        <Btn icon="plus" label="New design" onClick={handleNewProjectClick} className="rail-new" />
+        <Btn icon="search" label="Search projects · Ctrl K" onClick={() => onExpand({ search: true })} />
+        <span className="rail-sep" aria-hidden="true" />
+        <Btn label={`Workspace: ${ws?.name || 'My Workspace'}`} onClick={onExpand} className="rail-ws">
+          <span className="rail-ws-badge">{(ws?.name || 'M')[0].toUpperCase()}</span>
+        </Btn>
+        <Btn icon="folders" label={`Projects (${projects.length})`} onClick={onExpand} />
+        {user?.role === 'admin' && <Btn icon="shield" label="Admin panel" onClick={onViewAdmin} />}
+        <div className="rail-bottom">
+          <Btn icon="feedback" label="Send feedback" onClick={onOpenFeedback}>
+            {feedbackUnread > 0 ? <><Icon name="feedback" /><span className="rail-dot" /></> : null}
+          </Btn>
+          <Btn icon="settings" label="Settings" onClick={onOpenSettings} />
+          <Btn label={user?.display_name || getDisplayName(user?.email)} onClick={onOpenSettings} className="rail-avatar">
+            <span className="user-avatar">{initial}</span>
+          </Btn>
+        </div>
+      </nav>
+    );
+  }
+
   return (
     <div className={`sidebar ${mobileOpen ? 'mobile-open' : ''} ${isCollapsed ? 'collapsed' : ''}`}>
       {/* Top row: logo + new button */}
@@ -87,9 +135,10 @@ export default function Sidebar({
             <button
               className="sidebar-collapse-btn"
               onClick={onCollapse}
-              title="Collapse Sidebar"
+              aria-label="Fold sidebar"
+              data-tip="Fold sidebar · Ctrl B"
             >
-              ◀
+              <Icon name="sidebarCollapse" />
             </button>
           )}
           {mobileOpen && onCloseSidebar && (
@@ -124,11 +173,21 @@ export default function Sidebar({
       />
 
       <div className="sidebar-section-label">Projects</div>
+      {projects.length > 0 && (
+        <label className="sidebar-search">
+          <Icon name="search" size={14} />
+          <input ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search projects"
+            aria-label="Search projects" onKeyDown={(e) => { if (e.key === 'Escape') { setQuery(''); e.currentTarget.blur(); } }} />
+          <kbd>Ctrl K</kbd>
+        </label>
+      )}
       <div className="sidebar-list">
         {projects.length === 0 ? (
           <div className="sidebar-empty">No projects yet. Create one above.</div>
+        ) : shown.length === 0 ? (
+          <div className="sidebar-empty">No project matches “{query}”.</div>
         ) : (
-          projects.map((p) => (
+          shown.map((p) => (
             <div
               key={p.id}
               className={`project-item ${p.id === currentProjectId ? 'active' : ''}`}

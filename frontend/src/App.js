@@ -25,6 +25,7 @@ import ArtifactLoading from "./components/ArtifactLoading";
 import Logo from "./components/Logo";
 import ProductTour, { FIRST_TOUR, DESIGN_TIPS } from "./components/ProductTour";
 import ThemeToggle from "./components/ThemeToggle";
+import Icon from "./components/Icons";
 import GoogleButton from "./components/GoogleButton";
 import Legal from "./components/Legal";
 import "./App.css";
@@ -129,7 +130,13 @@ function App() {
   // changes saved, so one account's choices never end up in another's.
   const prefsLoaded = useRef(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  // Layout controls, remembered in this browser: folded sidebar (icon rail),
+  // hidden documents panel, and focus mode (documents fill the screen).
+  const readFlag = (k) => { try { return localStorage.getItem(k) === "1"; } catch { return false; } };
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => readFlag("layout-rail"));
+  const [panelHidden, setPanelHidden] = useState(() => readFlag("layout-panel-hidden"));
+  const [focusMode, setFocusMode] = useState(false);
+  const [searchSignal, setSearchSignal] = useState(0);
   const [mobileActiveView, setMobileActiveView] = useState("chat");
 
   // Resizable artifacts panel (desktop only)
@@ -165,6 +172,29 @@ function App() {
   }, []);
 
   // Dark/light mode on the page body (brand colour is fixed in CSS).
+  useEffect(() => {
+    try {
+      localStorage.setItem("layout-rail", isSidebarCollapsed ? "1" : "0");
+      localStorage.setItem("layout-panel-hidden", panelHidden ? "1" : "0");
+    } catch { }
+  }, [isSidebarCollapsed, panelHidden]);
+
+  const focusModeRef = useRef(false);
+  useEffect(() => { focusModeRef.current = focusMode; }, [focusMode]);
+
+  // Keyboard shortcuts: Ctrl/Cmd+B sidebar, Ctrl/Cmd+. documents panel,
+  // Ctrl/Cmd+K search projects, Esc leaves focus mode.
+  useEffect(() => {
+    const onKey = (e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "b") { e.preventDefault(); setIsSidebarCollapsed((c) => !c); }
+      else if (mod && e.key === ".") { e.preventDefault(); setFocusMode(false); setPanelHidden((h) => !h); }
+      else if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); setIsSidebarCollapsed(false); setSearchSignal((n) => n + 1); }
+      else if (e.key === "Escape" && focusModeRef.current) { setFocusMode(false); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   useEffect(() => {
     localStorage.setItem("color-mode", colorMode);
     document.body.className = colorMode === "dark" ? "dark" : "";
@@ -834,6 +864,7 @@ function App() {
     }
     if (showUser) setMessages(prev => [...prev, { id: Date.now() + "-user", role: "user", text: instruction }]);
     setLoading(true);
+    setPanelHidden(false);
     try {
       const res = await apiFetch(`${API_BASE}/api/projects/${currentProjectId}/edit`, {
         method: "POST",
@@ -943,6 +974,7 @@ function App() {
   // Generate a new project from a system description.
   const runGeneration = async (promptText) => {
     setLoading(true);
+    setPanelHidden(false);
 
     try {
       const res = await apiFetch(`${API_BASE}/api/generate`, {
@@ -1279,7 +1311,7 @@ function App() {
   const lastAssistantId = [...messages].reverse().find(m => m.role === "assistant")?.id;
 
   return (
-    <div className={`dashboard-container ${isSidebarCollapsed ? 'sidebar-collapsed-active' : ''} ${chatSide === 'right' ? 'chat-right' : ''}`} ref={containerRef}>
+    <div className={`dashboard-container ${isSidebarCollapsed || focusMode ? 'sidebar-rail-active' : ''} ${chatSide === 'right' ? 'chat-right' : ''} ${panelHidden ? 'panel-hidden' : ''} ${focusMode ? 'focus-mode' : ''}`} ref={containerRef}>
       {/* Mobile Drawer Overlay Backdrop */}
       {mobileSidebarOpen && (
         <div className="sidebar-overlay" onClick={() => setMobileSidebarOpen(false)} />
@@ -1311,20 +1343,12 @@ function App() {
         setColorMode={setColorMode}
         mobileOpen={mobileSidebarOpen}
         onCloseSidebar={() => setMobileSidebarOpen(false)}
-        isCollapsed={isSidebarCollapsed}
+        isCollapsed={isSidebarCollapsed || focusMode}
         onCollapse={() => setIsSidebarCollapsed(true)}
+        onExpand={(opts) => { setFocusMode(false); setIsSidebarCollapsed(false); if (opts?.search) setSearchSignal((n) => n + 1); }}
+        searchSignal={searchSignal}
         onConvertGuest={() => setIsConvertModalOpen(true)}
       />
-
-      {isSidebarCollapsed && (
-        <button
-          className="sidebar-expand-handle"
-          onClick={() => setIsSidebarCollapsed(false)}
-          title="Expand Sidebar"
-        >
-          ▶
-        </button>
-      )}
 
       <div className={`chat-area ${mobileActiveView === "chat" ? "active-view" : ""}`}>
         <div className="chat-header">
@@ -1357,6 +1381,13 @@ function App() {
             />
           </div>
           <div className="chat-header-right" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            {panelHidden && (
+              <button type="button" className="show-design-pill" onClick={() => setPanelHidden(false)}
+                data-tip="Show documents · Ctrl ." aria-label="Show the documents panel">
+                <Icon name="panelShow" size={16} />
+                {currentArtifacts ? `Show design · ${TAB_ORDER.filter((t) => hasTab(currentArtifacts, t)).length} docs` : "Show panel"}
+              </button>
+            )}
             <ThemeToggle colorMode={colorMode} onToggle={() => setColorMode(colorMode === "dark" ? "light" : "dark")} className="chat-theme-toggle" />
             {currentProjectId && (
               <button
@@ -1580,7 +1611,7 @@ function App() {
                 <line x1="3" y1="18" x2="21" y2="18" />
               </svg>
             </button>
-            <span className="artifacts-header-title">Artifacts</span>
+            <span className="artifacts-header-title">{focusMode ? "Focus · " : ""}Artifacts</span>
           </div>
           <div className="artifacts-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <ThemeToggle colorMode={colorMode} onToggle={() => setColorMode(colorMode === "dark" ? "light" : "dark")} />
@@ -1628,6 +1659,18 @@ function App() {
               </>
             )}
             {loading && <span className="spin" />}
+            <span className="panel-ctrl-sep" aria-hidden="true" />
+            <button type="button" className="panel-ctrl" onClick={() => { setFocusMode((f) => !f); setPanelHidden(false); }}
+              aria-pressed={focusMode} aria-label={focusMode ? "Leave focus mode" : "Focus on the documents"}
+              data-tip={focusMode ? "Leave focus · Esc" : "Focus mode"}>
+              <Icon name={focusMode ? "minimize" : "maximize"} size={16} />
+            </button>
+            {!focusMode && (
+              <button type="button" className="panel-ctrl" onClick={() => setPanelHidden(true)}
+                aria-label="Hide the documents panel" data-tip="Hide panel · Ctrl .">
+                <Icon name="panelHide" size={16} />
+              </button>
+            )}
           </div>
         </div>
 
