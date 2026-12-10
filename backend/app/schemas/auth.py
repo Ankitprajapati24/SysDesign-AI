@@ -29,6 +29,15 @@ class Token(BaseModel):
     refresh_token: str
     token_type: str = "bearer"
 
+class GoogleLoginRequest(BaseModel):
+    # The ID token (JWT) Google's button gives the browser
+    credential: str = Field(min_length=20, max_length=4096)
+
+
+class GoogleLoginResponse(Token):
+    new_account: bool = False
+
+
 class TokenPayload(BaseModel):
     sub: str | None = None
     type: str | None = None

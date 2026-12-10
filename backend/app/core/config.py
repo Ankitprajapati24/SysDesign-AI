@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     EMAIL_FROM: Optional[str] = None
     EMAIL_FROM_NAME: str = "ArcFlow"
     PASSWORD_RESET_MINUTES: int = 10
+    # "Continue with Google": the OAuth Client ID from Google Cloud Console
+    # (public, not a secret). Empty = Google sign-in is turned off.
+    GOOGLE_CLIENT_ID: Optional[str] = None
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

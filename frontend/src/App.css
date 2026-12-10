@@ -350,6 +350,17 @@ body:not(.dark) .auth-container-wrapper {
   border-color: var(--accent);
 }
 
+/* Continue with Google: Google draws the button; this only centres it and
+   keeps the space closed until it has loaded (or when it is turned off). */
+.google-btn-wrap { width: 100%; display: flex; justify-content: center; }
+.google-btn-wrap:not(.ready) { height: 0; overflow: hidden; }
+.google-btn-wrap.ready { min-height: 44px; margin-bottom: 10px; }
+.google-btn-wrap.busy { opacity: .6; pointer-events: none; }
+.google-btn { width: 100%; max-width: 400px; display: flex; justify-content: center; color-scheme: normal; }
+.google-btn-wrap:not(.ready) + .google-or { display: none; }
+.modal-or { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; font-size: 12px; color: var(--text-sec); }
+.modal-or::before, .modal-or::after { content: ""; flex: 1; height: 1px; background: var(--border2); }
+
 .auth-divider {
   display: flex;
   align-items: center;

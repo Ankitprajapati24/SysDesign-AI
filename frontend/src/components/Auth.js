@@ -3,6 +3,7 @@ import { API_BASE } from '../config';
 import Logo from './Logo';
 import ThemeToggle from './ThemeToggle';
 import PasswordInput from './PasswordInput';
+import GoogleButton from './GoogleButton';
 
 export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChange, onGoBack, colorMode, onToggleTheme, onGuestLogin }) {
   const [email, setEmail] = useState('');
@@ -444,6 +445,14 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
             </>
           ) : mode !== 'guest' ? (
             <>
+              {/* Continue with Google (hidden when the server has no Google Client ID) */}
+              <GoogleButton
+                colorMode={colorMode}
+                text={mode === 'register' ? 'signup_with' : 'continue_with'}
+                onSuccess={onAuthSuccess}
+                onError={setError}
+              />
+
               {/* Guest outline button */}
               <button 
                 type="button" 
