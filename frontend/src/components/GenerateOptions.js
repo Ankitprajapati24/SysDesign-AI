@@ -43,6 +43,12 @@ const STANDARDS = [
   { id: 'agile', label: 'Agile', hint: 'User stories with acceptance criteria' },
 ];
 
+// The pipeline under the input box: requirements first, then behaviour, data and architecture.
+const PIPELINE = [
+  ['srs', 'SRS'], ['usecase', 'Use case'], ['class', 'Class'], ['sequence', 'Sequence'], ['activity', 'Activity'],
+  ['flowchart', 'Flowchart'], ['dfd', 'DFD'], ['erd', 'ERD'], ['sql', 'SQL'], ['architecture', 'HLD'],
+];
+
 const NAMES = Object.fromEntries(GROUPS.flatMap((g) => g.items.map((i) => [i.id, i.label])));
 
 export function summarize(options) {
@@ -83,11 +89,27 @@ export default function GenerateOptions({ value, onChange, disabled }) {
 
   return (
     <div className="gen-options" ref={boxRef}>
-      <button type="button" className="gen-options-summary" onClick={() => setOpen((o) => !o)} disabled={disabled}
-        aria-expanded={open} title="Choose what to generate">
-        <span className="gen-options-label">Generating:</span> <span className="gen-options-what">{summarize(value)}</span>
-        <span className="gen-options-change">{open ? 'Done' : 'Change'}</span>
-      </button>
+      {/* The outputs as a pipeline: click a step to turn it on or off */}
+      <div className="gen-pipeline" role="group" aria-label={`Generating: ${summarize(value)}`}>
+        <span className="gen-pipeline-label">Generating</span>
+        <div className="gen-pipeline-steps">
+          {PIPELINE.map(([id, label], i) => {
+            const on = value.artifacts.includes(id);
+            const text = id === 'dfd' && on ? `DFD ${value.dfd_levels.join('·')}` : label;
+            return (
+              <span key={id} className="gen-step-wrap">
+                {i > 0 && <span className={`gen-wire ${on ? 'on' : ''}`} aria-hidden="true" />}
+                <button type="button" className={`gen-step ${on ? 'on' : ''}`} aria-pressed={on} disabled={disabled}
+                  onClick={() => toggle(id)} title={`${on ? 'Skip' : 'Generate'} ${NAMES[id]}`}>{text}</button>
+              </span>
+            );
+          })}
+        </div>
+        <button type="button" className="gen-options-change" onClick={() => setOpen((o) => !o)} disabled={disabled}
+          aria-expanded={open} title="DFD levels, SRS standard and more">
+          {value.artifacts.includes('srs') ? `${STANDARDS.find((x) => x.id === value.srs_standard)?.label} · ` : ''}{open ? 'Done' : 'Options'}
+        </button>
+      </div>
 
       {open && (
         <div className="gen-options-panel" role="dialog" aria-label="What to generate">

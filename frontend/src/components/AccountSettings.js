@@ -49,7 +49,7 @@ function guestName(email) {
 }
 
 export default function AccountSettings({
-  user, chatSide, setChatSide,
+  user, chatSide, setChatSide, docNav, setDocNav,
   defaultTab, setDefaultTab, onResetPanelWidth, onBack, onOpenProject, onVerifyEmail,
   onUserChange, onNewTokens, onToast, workspaces = [], initialSection = 'profile', onWorkspacesChanged,
   onOpenFeedback, onReportsSeen, onAccountDeleted,
@@ -97,7 +97,7 @@ export default function AccountSettings({
           )}
           {section === 'preferences' && (
             <PreferencesSection
-              chatSide={chatSide} setChatSide={setChatSide} defaultTab={defaultTab} setDefaultTab={setDefaultTab}
+              chatSide={chatSide} setChatSide={setChatSide} docNav={docNav} setDocNav={setDocNav} defaultTab={defaultTab} setDefaultTab={setDefaultTab}
               onResetPanelWidth={() => { onResetPanelWidth(); onToast('Panel width reset', 'ok'); }} />
           )}
         </main>
@@ -367,7 +367,7 @@ function SecuritySection({ isGuest, onNewTokens, onToast }) {
   );
 }
 
-function PreferencesSection({ chatSide, setChatSide, defaultTab, setDefaultTab, onResetPanelWidth }) {
+function PreferencesSection({ chatSide, setChatSide, docNav, setDocNav, defaultTab, setDefaultTab, onResetPanelWidth }) {
   return (
     <>
       <p className="settings-help settings-sync-note">These apply only to your account and follow you to any device. Dark/light mode is the toggle at the top of the app.</p>
@@ -379,6 +379,15 @@ function PreferencesSection({ chatSide, setChatSide, defaultTab, setDefaultTab, 
           {[['left', 'Chat on left'], ['right', 'Chat on right']].map(([v, label]) => (
             <button key={v} role="radio" aria-checked={chatSide === v}
               className={chatSide === v ? 'active' : ''} onClick={() => setChatSide(v)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <h3>Document list</h3>
+        <div className="settings-segment" role="radiogroup" aria-label="Document list">
+          {[['tabs', 'Tabs on top'], ['side', 'List at the side']].map(([v, label]) => (
+            <button key={v} role="radio" aria-checked={docNav === v}
+              className={docNav === v ? 'active' : ''} onClick={() => setDocNav(v)}>
               {label}
             </button>
           ))}

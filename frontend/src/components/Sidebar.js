@@ -5,6 +5,7 @@ import WorkspaceSwitcher from './WorkspaceSwitcher';
 
 export default function Sidebar({
   user,
+  usage,
   projects,
   currentProjectId,
   onSelectProject,
@@ -192,6 +193,7 @@ export default function Sidebar({
 
       {/* Bottom settings */}
       <div className="sidebar-bottom">
+        <UsageMeter usage={usage} />
         <div className="sidebar-feedback-row">
           <button className="sidebar-feedback-btn" onClick={onOpenFeedback}>💬 Send feedback</button>
           <button className="sidebar-about-btn" onClick={onOpenAbout} title="About ArchFlow and its developer">ⓘ About</button>
@@ -221,6 +223,29 @@ export default function Sidebar({
           <button className="logout-btn" onClick={onLogout}>Logout</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+
+// Today's free usage, always visible so the daily limit is never a surprise.
+// Hidden for guests (they can't generate) and admins (no limit).
+function UsageMeter({ usage }) {
+  if (!usage || usage.ai_limit == null || usage.role === 'guest') return null;
+  const left = Math.max(usage.ai_limit - usage.ai_used, 0);
+  const pct = Math.min(100, (usage.ai_used / usage.ai_limit) * 100);
+  const resets = usage.ai_resets_at ? new Date(usage.ai_resets_at) : null;
+  const resetText = resets ? `The oldest use frees up at ${resets.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Limits reset 24 hours after each use';
+  return (
+    <div className={`usage-side ${left <= 1 ? 'low' : left <= 3 ? 'warn' : ''}`} title={resetText}>
+      <div className="usage-side-row"><span className="usage-side-label">TODAY</span><span><b>{left}</b> of {usage.ai_limit} designs and edits left</span></div>
+      <div className="usage-side-track" role="progressbar" aria-label="AI designs and edits used today"
+        aria-valuemin={0} aria-valuemax={usage.ai_limit} aria-valuenow={usage.ai_used}>
+        <div className="usage-side-fill" style={{ width: `${pct}%` }} />
+      </div>
+      {usage.project_limit != null && (
+        <div className="usage-side-row usage-side-sub"><span>Projects</span><span>{usage.projects} of {usage.project_limit}</span></div>
+      )}
     </div>
   );
 }
