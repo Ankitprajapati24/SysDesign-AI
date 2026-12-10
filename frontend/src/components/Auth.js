@@ -219,7 +219,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
     <div className="auth-container-wrapper">
       {/* ArchFlow Logo top left */}
       <div className="auth-logo-fixed" onClick={() => onGoBack && onGoBack()} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-        <Logo size={28} showBackground={true} />
+        <Logo size={28} animate="intro" />
         <span className="auth-logo-brand">ArchFlow</span>
       </div>
 

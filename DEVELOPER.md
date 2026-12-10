@@ -61,7 +61,9 @@ SysDesign-AI/
 │
 ├── frontend/                      # React Frontend Application
 │   ├── public/
-│   │   ├── favicon.png            # Minimalist flat brand logo favicon
+│   │   ├── favicon.svg / .ico     # Browser tab icon (red tile logo)
+│   │   ├── logo.svg, logo-dark.svg # Master logo (light / dark)
+│   │   ├── og-image.png           # Link preview image when the site is shared
 │   │   └── index.html             # HTML entry point with ArchFlow branding
 │   ├── src/
 │   │   ├── components/

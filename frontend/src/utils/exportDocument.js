@@ -4,6 +4,7 @@ import { buildOutline, fileBase } from './docOutline';
 import { buildDocx } from './docxExport';
 import { renderDiagramSvg, svgToPng } from './diagramImage';
 import { escapeHtml as esc, openPrintWindow } from './pdfExport';
+import { LOGO_SVG } from './brandLogo';
 
 export const FORMATS = [
   { id: 'docx', label: 'Word (.docx)', hint: 'Recommended: edit it in Word or Google Docs' },
@@ -54,7 +55,7 @@ function blockHtml(b, svgs) {
 
 function bodyHtml(outline, svgs) {
   let html = `<div class="pdf-cover">
-    <div class="pdf-brand">ArcFlow — Generated Design Document</div>
+    <div class="pdf-brand">${LOGO_SVG(22)}<span>ArcFlow — Generated Design Document</span></div>
     <div class="pdf-title">${esc(outline.title)}</div>
     <div class="pdf-meta">${esc(outline.subtitle)}${outline.standard ? ` &nbsp;•&nbsp; ${esc(outline.standard)}` : ''} &nbsp;•&nbsp; ${esc(outline.date)}</div>
   </div><div class="pdf-body">`;
@@ -73,7 +74,7 @@ const HTML_CSS = `
   *{box-sizing:border-box} body{margin:0;background:#f6f6f3;color:#1f2328;font:15px/1.6 -apple-system,"Segoe UI",Roboto,Arial,sans-serif}
   .doc{max-width:900px;margin:24px auto;background:#fff;border:1px solid #e5e5e0;border-radius:10px;padding:0 0 32px}
   .pdf-cover{padding:40px 48px 24px;border-bottom:3px solid #cc2900;margin-bottom:24px}
-  .pdf-brand{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6e7781}
+  .pdf-brand{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6e7781}
   .pdf-title{font-size:30px;font-weight:800;margin:6px 0}
   .pdf-meta{color:#57606a;font-size:13px}
   .pdf-body{padding:0 48px} h2{font-size:22px;margin:32px 0 10px;padding-bottom:6px;border-bottom:1px solid #e5e5e0}

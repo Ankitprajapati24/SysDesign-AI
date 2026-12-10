@@ -1331,7 +1331,7 @@ function App() {
           {messages.length === 0 ? (
             <div className="welcome-state">
               <div className="logo-animated" style={{ marginBottom: "16px" }}>
-                <Logo size={48} showBackground={true} />
+                <Logo size={48} animate="intro" />
               </div>
               <h2>ArchFlow System Design Workspace</h2>
               <p className="welcome-subtitle">
@@ -1569,7 +1569,7 @@ function App() {
         ) : !currentArtifacts ? (
           <div className="artifact-empty">
             <div className="logo-animated" style={{ marginBottom: "14px" }}>
-              <Logo size={52} showBackground={true} />
+              <Logo size={52} animate="intro" />
             </div>
             <h3>No Artifacts Yet</h3>
             <p>Artifacts will appear here after you send a message.</p>
