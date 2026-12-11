@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { API_BASE } from '../config';
+import { API_BASE, GOOGLE_CLIENT_ID } from '../config';
 
 // "Continue with Google" using Google Identity Services (GIS).
 // Google draws its own button (required by Google's branding rules). When the
 // person picks an account, Google gives us an ID token (a signed JWT), which the
-// backend checks before signing them in. The Client ID comes from the backend
-// (/api/auth/google/config), so it is set in one place; when it is not set,
-// this renders nothing.
+// backend checks before signing them in. The Client ID is built into the app
+// (config.js), so the button shows immediately; the backend checks tokens
+// against its own GOOGLE_CLIENT_ID.
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 let gisPromise = null;
 let configPromise = null;
@@ -26,7 +26,14 @@ function loadGis() {
   return gisPromise;
 }
 
+// Starts downloading Google's script early (call when the sign-in page or landing page
+// opens), so the button is ready by the time someone clicks it.
+export function warmUpGoogle() {
+  if (GOOGLE_CLIENT_ID && GOOGLE_CLIENT_ID !== 'off') loadGis().catch(() => {});
+}
+
 function loadClientId() {
+  if (GOOGLE_CLIENT_ID) return Promise.resolve(GOOGLE_CLIENT_ID === 'off' ? null : GOOGLE_CLIENT_ID);
   if (!configPromise) {
     configPromise = fetch(`${API_BASE}/api/auth/google/config`)
       .then((r) => (r.ok ? r.json() : {}))
@@ -53,12 +60,13 @@ const GoogleG = () => (
 // button (Google Identity Services) sits exactly on top of it, invisible, so the click still goes
 // to Google: same secure popup and ID token as before, no client secret needed.
 // onSuccess(accessToken, user, refreshToken, { justSignedUp })
-export default function GoogleButton({ onSuccess, onError, colorMode = 'light', text = 'continue_with' }) {
+export default function GoogleButton({ onSuccess, onError, colorMode = 'light', text = 'continue_with', size = 'normal' }) {
   const box = useRef(null);
   const handlers = useRef({ onSuccess, onError });
   handlers.current = { onSuccess, onError };
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -86,7 +94,7 @@ export default function GoogleButton({ onSuccess, onError, colorMode = 'light', 
     (async () => {
       const clientId = await loadClientId();
       if (!clientId || !alive) return;
-      try { await loadGis(); } catch (e) { return; } // blocked or offline: just hide the button
+      try { await loadGis(); } catch (e) { if (alive) setFailed(true); return; } // blocked or offline
       if (!alive || !box.current) return;
       window.google.accounts.id.initialize({
         client_id: clientId,
@@ -109,9 +117,12 @@ export default function GoogleButton({ onSuccess, onError, colorMode = 'light', 
     return () => { alive = false; };
   }, [text]);
 
+  if (GOOGLE_CLIENT_ID === 'off' || failed) return null;
+  // The button is drawn at once; Google's real button is placed over it as soon as
+  // Google's script has loaded (usually well under a second).
   return (
-    <div className={`google-btn-wrap ${ready ? 'ready' : ''} ${busy ? 'busy' : ''}`} aria-busy={busy}>
-      <div className={`gbtn gbtn--${colorMode === 'dark' ? 'dark' : 'light'}`}>
+    <div className={`google-btn-wrap ${ready ? 'ready' : 'loading'} ${busy ? 'busy' : ''}`} aria-busy={busy || !ready}>
+      <div className={`gbtn gbtn--${colorMode === 'dark' ? 'dark' : 'light'} ${size === 'big' ? 'gbtn--big' : ''}`}>
         <div className="gbtn-face" aria-hidden="true">
           <GoogleG />
           <span>{busy ? 'Signing in…' : LABELS[text] || LABELS.continue_with}</span>

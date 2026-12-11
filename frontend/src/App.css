@@ -351,8 +351,9 @@ body:not(.dark) .auth-container-wrapper {
 /* Continue with Google: Google draws the button; this only centres it and
    keeps the space closed until it has loaded (or when it is turned off). */
 .google-btn-wrap { width: 100%; display: flex; justify-content: center; }
-.google-btn-wrap:not(.ready) { height: 0; overflow: hidden; }
-.google-btn-wrap.ready { margin-bottom: 10px; }
+.google-btn-wrap { margin-bottom: 10px; }
+/* Shown at once; until Google's script is ready a click does nothing, so show a wait cursor */
+.google-btn-wrap.loading .gbtn { cursor: progress; }
 .google-btn-wrap.busy { opacity: .7; pointer-events: none; }
 /* Google's sign-in button, drawn to Google's branding guidelines (pill, 40px, Roboto Medium 14px).
    Light: white #FFFFFF, border #747775, text #1F1F1F.  Dark: #131314, border #8E918F, text #E3E3E3. */
@@ -369,11 +370,17 @@ body:not(.dark) .auth-container-wrapper {
 .gbtn--dark:hover .gbtn-face { background: #232425; box-shadow: none; }
 .gbtn:focus-within .gbtn-face { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
 .gbtn-g { flex-shrink: 0; }
+/* Big version for the landing page hero (same proportions, 52px tall like the page's buttons).
+   Google's invisible button is stretched to cover it, so the whole area stays clickable. */
+.gbtn--big { height: 52px; border-radius: 26px; }
+.gbtn--big .gbtn-face { border-radius: 26px; font-size: 16px; gap: 12px; padding: 0 22px; }
+.gbtn--big .gbtn-g { width: 22px; height: 22px; }
+.gbtn--big .gbtn-hit { transform: scaleY(1.32); }
+.auth-guest-link { margin: 10px 0 0; text-align: center; font-size: 13px; color: var(--auth-text-body, var(--text-sec)); }
 /* Google's real button on top: invisible, but it receives the click and keyboard focus */
 .gbtn-hit { position: absolute; inset: 0; opacity: .01; display: flex; align-items: center; justify-content: center; }
 .gbtn-hit iframe { margin: 0 !important; }
 .google-btn { color-scheme: normal; }
-.google-btn-wrap:not(.ready) + .google-or { display: none; }
 .modal-or { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; font-size: 12px; color: var(--text-sec); }
 .modal-or::before, .modal-or::after { content: ""; flex: 1; height: 1px; background: var(--border2); }
 

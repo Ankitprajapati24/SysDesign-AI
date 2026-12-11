@@ -26,7 +26,7 @@ import Logo from "./components/Logo";
 import ProductTour, { FIRST_TOUR, DESIGN_TIPS } from "./components/ProductTour";
 import ThemeToggle from "./components/ThemeToggle";
 import Icon from "./components/Icons";
-import GoogleButton from "./components/GoogleButton";
+import GoogleButton, { warmUpGoogle } from "./components/GoogleButton";
 import Legal from "./components/Legal";
 import "./App.css";
 
@@ -172,6 +172,12 @@ function App() {
   }, []);
 
   // Dark/light mode on the page body (brand colour is fixed in CSS).
+  // Start loading Google's sign-in script on the pages where people sign in or sign up
+  // (and for guests, who may create an account), so "Continue with Google" works at once.
+  useEffect(() => {
+    if (view === "landing" || view === "auth" || user?.role === "guest") warmUpGoogle();
+  }, [view, user]);
+
   useEffect(() => {
     try {
       localStorage.setItem("layout-rail", isSidebarCollapsed ? "1" : "0");
@@ -1192,6 +1198,7 @@ function App() {
               navigate(MODE_PATHS[mode] || "/login");
             }
           }}
+          onGoogleSignIn={(access, me, refresh, opts) => handleAuthSuccess(access, me, refresh, opts)}
           brandName="ArchFlow"
           onOpenDeck={openDeck}
           onFeedback={openFeedback}
