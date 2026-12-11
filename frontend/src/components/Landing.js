@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Logo from './Logo';
+import GoogleButton from './GoogleButton';
 import { SOCIALS } from './SocialLinks';
 import { DEVELOPER } from '../data/developer';
 import { SHOTS, TICKER, LIQUID_MAP } from './landingArt';
@@ -184,7 +185,7 @@ function useWires(gridRef, svgRef, coreRef) {
   }, [gridRef, svgRef, coreRef]);
 }
 
-export default function Landing({ onGetStarted, onOpenDeck, onFeedback, brandName = 'ArchFlow', colorMode, onToggleTheme }) {
+export default function Landing({ onGetStarted, onGoogleSignIn, onOpenDeck, onFeedback, brandName = 'ArchFlow', colorMode, onToggleTheme }) {
   const [step, setStep] = useState(0);
   const [faqTab, setFaqTab] = useState(0);
   const [showFab, setShowFab] = useState(false);
@@ -203,6 +204,7 @@ export default function Landing({ onGetStarted, onOpenDeck, onFeedback, brandNam
   // In-page links scroll without changing the URL (the app uses the path for routing).
   const jump = (id) => (e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: behavior() }); };
   const start = () => onGetStarted('register');
+  const [googleError, setGoogleError] = useState('');
   const feedback = (kind) => onFeedback && onFeedback(kind);
 
   const d = DEVELOPER;
@@ -254,10 +256,13 @@ export default function Landing({ onGetStarted, onOpenDeck, onFeedback, brandNam
         <div className="wrap">
           <h1>Describe your system.<br /><em>Get the complete design.</em></h1>
           <p className="lead">ArchFlow turns one plain-language idea into an IEEE-standard SRS, UML and data-flow diagrams, an ER diagram, a SQL schema and the architecture, all linked and consistent.</p>
-          <div className="cta-row">
-            <button type="button" className="btn primary" onClick={start}><span className="ic">▶</span> Start designing, free</button>
-            <a className="btn ghost" href="#how" onClick={jump('how')}>See how it works</a>
+          {/* Google-first sign-up: one click creates a free account */}
+          <div className="cta-row signup-row">
+            <div className="google-cta"><GoogleButton size="big" colorMode={colorMode} text="continue_with" onSuccess={onGoogleSignIn} onError={setGoogleError} /></div>
+            <button type="button" className="btn ghost" onClick={start}>Sign up with email</button>
           </div>
+          {googleError && <p className="google-cta-error" role="alert">{googleError}</p>}
+          <p className="cta-sub">Free during beta · No credit card · <a href="#how" onClick={jump('how')}>See how it works ↓</a></p>
         </div>
         <div className="strip" aria-label="Examples of what ArchFlow generates">
           <div className="strip-track">
@@ -385,8 +390,8 @@ export default function Landing({ onGetStarted, onOpenDeck, onFeedback, brandNam
             <h2>Design your first system, free.</h2>
             <p>Describe it in one sentence. Get the SRS, diagrams, database and architecture in minutes.</p>
             <div className="cta-row">
-              <button type="button" className="btn primary" onClick={start}><span className="ic">▶</span> Start designing, free</button>
-              <button type="button" className="btn ghost" onClick={() => onOpenDeck()}>See the pitch deck</button>
+              <div className="google-cta"><GoogleButton size="big" colorMode={colorMode} text="continue_with" onSuccess={onGoogleSignIn} onError={setGoogleError} /></div>
+              <button type="button" className="btn ghost" onClick={start}>Sign up with email</button>
             </div>
           </div></div>
         </div>

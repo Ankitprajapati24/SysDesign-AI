@@ -445,7 +445,7 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
             </>
           ) : mode !== 'guest' ? (
             <>
-              {/* Continue with Google (hidden when the server has no Google Client ID) */}
+              {/* Google first: one click to a real account (Google-first sign-up) */}
               <GoogleButton
                 colorMode={colorMode}
                 text={mode === 'register' ? 'signup_with' : 'continue_with'}
@@ -453,27 +453,8 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
                 onError={setError}
               />
 
-              {/* Guest outline button */}
-              <button 
-                type="button" 
-                className="auth-google-btn"
-                style={{ 
-                  background: 'none', 
-                  border: '1px solid var(--border2)', 
-                  color: 'var(--text-main)', 
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px'
-                }}
-                onClick={() => switchMode('guest')}
-              >
-                <span style={{ fontSize: '15px' }}>👤</span>
-                <span>Continue as Guest</span>
-              </button>
-
               <div className="auth-divider">
-                <span>OR</span>
+                <span>OR WITH EMAIL</span>
               </div>
 
               {/* Form */}
@@ -547,6 +528,10 @@ export default function Auth({ onAuthSuccess, initialMode = 'login', onModeChang
                   </button>
                 </p>
               </div>
+              {/* Guests can still look around, but it's a quiet option, not a main button */}
+              <p className="auth-guest-link">
+                Just looking? <button type="button" className="auth-switch-link-btn" onClick={() => switchMode('guest')}>Continue as a guest</button>
+              </p>
             </>
           ) : (
             <>
